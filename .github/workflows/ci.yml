@@ -1,16 +1,23 @@
-# Verifies every push and pull request, including Dependabot updates.
+# Verify every push and pull request; deploy only from main.
 name: CI
 
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.ref == 'refs/heads/main' && 'pages' || format('ci-{0}', github.run_id) }}
+  cancel-in-progress: false
+
 jobs:
   check:
     runs-on: ubuntu-latest
+    outputs:
+      pages_artifact: ${{ steps.pages_artifact.outcome }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -36,4 +43,28 @@ jobs:
         run: npm run lint
 
       - name: Build
+        env:
+          VITE_SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}/tree/${{ github.sha }}
         run: npm run build
+
+      - name: Upload Pages artifact
+        id: pages_artifact
+        if: github.event.repository.has_pages && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+
+  deploy:
+    needs: check
+    if: needs.check.outputs.pages_artifact == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v5
