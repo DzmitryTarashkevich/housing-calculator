@@ -43,12 +43,12 @@ Nothing is stored in the URL, and there is no account or sync. `http://localhost
 
 To publish this project or a fork:
 
-1. Submit only reviewed source. The public `release` branch requires a passing CI check. Keep private profiles, notes, exports, and generated `dist` out of Git.
+1. Submit only reviewed source. The public `main` branch requires a passing CI check. Keep private profiles, notes, exports, and generated `dist` out of Git.
 2. In Settings → Pages → Build and deployment, set Source to **GitHub Actions**.
-3. Open Actions → **Publish GitHub Pages** → **Run workflow**. A normal push does not publish.
-4. The workflow runs `npm ci`, `npm audit --audit-level=high`, tests, lint, and the production build, then uploads only `dist`. It uses the Pages base path and sets the source link to the exact commit built.
+3. Merges and pushes to `main` publish automatically after CI passes. Pull requests and other branches run checks without publishing. To rebuild the current `main` manually, open Actions → **CI** → **Run workflow**.
+4. CI runs `npm ci`, `npm audit --audit-level=high`, tests, lint, and the production build. Deployment uses that run's `dist` with relative asset paths and a source link to the exact commit built.
 
-To roll back, redeploy a previous successful Pages deployment or dispatch the workflow from a branch or tag with the earlier build. Share the site URL to use the calculator without Node. Saved inputs are not part of the link.
+To roll back, revert the release change in `main` and let CI publish the result. Share the site URL to use the calculator without Node. Saved inputs are not part of the link.
 
 ## Project layout
 

@@ -176,9 +176,9 @@ export function runSimulation(input: SimulationInput): SimulationResult
 - Корректный ввод по умолчанию хранится в `localStorage` этого origin: ключи `housing-calculator.input` и `housing-calculator.remember`. Версия схемы — поле `version` внутри конверта (`INPUT_SCHEMA_VERSION` в `types.ts`), а не часть ключа. Неизвестная более новая версия и нечитаемые данные не перезаписываются. Запись откладывается на одну макрозадачу и отменяется при сбросе и отказе от запоминания. Это не синхронизация и не учётная запись: другой сайт того же origin может прочитать числа, а смена адреса публикации их не переносит. Тема остаётся в ключе `theme`.
 - Текущий статус публичного репозитория и GitHub Pages — в [WORKFLOW_STATE.md](WORKFLOW_STATE.md#release-status).
 - В публикуемый набор не входят личный профиль, локальный отчёт, каталог промптов, правила редактора, `.env`, CSV, PDF, резервные копии, каталоги IDE, логи и `dist`. Сборка не импортирует личный профиль. Артефакт Pages — только `dist`.
-- `vite` и `vite preview` используют `base: '/'`. Сборка без параметров использует относительный `base: './'`, поэтому одни и те же файлы открываются в корне сайта и во вложенном пути. `PAGES_BASE` или `vite build --base` подставляют явный префикс, в том числе `base_path` из GitHub Pages. Имя репозитория в исходниках не записано.
-- [`.github/workflows/pages.yml`](.github/workflows/pages.yml) запускается только вручную. Он выполняет `npm ci`, `npm audit --audit-level=high`, тесты, lint и сборку, загружает артефакт из `dist` и затем вызывает `deploy-pages`. Push сайт не обновляет.
-- [`ci.yml`](.github/workflows/ci.yml) выполняет те же проверки на push и pull request. Защита `release` требует зелёный статус `check` от GitHub Actions без обязательных ревью. Dependabot ([`.github/dependabot.yml`](.github/dependabot.yml)) еженедельно предлагает обновления npm и GitHub Actions; уведомления и PR с исправлениями известных уязвимостей включены. Версия Node — [`.node-version`](.node-version), зависимости — в `package-lock.json`.
+- `vite` и `vite preview` используют `base: '/'`. Сборка без параметров использует относительный `base: './'`, поэтому один артефакт открывается и в корне сайта, и во вложенном пути GitHub Pages. `PAGES_BASE` или `vite build --base` подставляют явный префикс при необходимости.
+- [`ci.yml`](.github/workflows/ci.yml) выполняет `npm ci`, `npm audit --audit-level=high`, тесты, lint и сборку на push, pull request и по ручному запуску. Защита `main` требует зелёный статус `check` от GitHub Actions без обязательных ревью. Dependabot ([`.github/dependabot.yml`](.github/dependabot.yml)) еженедельно предлагает обновления npm и GitHub Actions; уведомления и PR с исправлениями известных уязвимостей включены. Версия Node — [`.node-version`](.node-version), зависимости — в `package-lock.json`.
+- При включённых Pages только push или ручной запуск из `main` загружает `dist`. Задача `deploy` получает права `pages: write` и `id-token: write` отдельно от проверок и выкладывает артефакт того же успешного запуска. Среда `github-pages` разрешает только `main`; запуски выкладки сериализованы.
 - Оригинальный код проекта под [GPL-3.0-only](LICENSE). Vite включает копию GPL и генерирует `third-party-licenses.txt` для собранных зависимостей. `public/build-tool-notices.txt` сохраняет уведомления о лицензиях шаблона, bootstrap-кода и CSS. Workflow передаёт `VITE_SOURCE_URL` со ссылкой на точный SHA сборки; все ссылки находятся внизу страницы.
 
 ### 6.2. Performance
@@ -211,7 +211,7 @@ export function runSimulation(input: SimulationInput): SimulationResult
 
 ## 8. Структура директорий
 
-В корне также лежат `index.html`, `package.json`, `package-lock.json`, `.node-version`, `vite.config.ts`, ручной workflow `.github/workflows/pages.yml`, CI `.github/workflows/ci.yml` и `.github/dependabot.yml`. `dist` создаётся сборкой и в репозиторий не входит.
+В корне также лежат `index.html`, `package.json`, `package-lock.json`, `.node-version`, `vite.config.ts`, workflow `.github/workflows/ci.yml` и `.github/dependabot.yml`. `dist` создаётся сборкой и в репозиторий не входит.
 
 ```
 src/
