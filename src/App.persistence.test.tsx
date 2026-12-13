@@ -1,0 +1,333 @@
+import { act, type ReactNode } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import App from './App';
+import { POLAND_DEFAULTS } from './config/defaults';
+import {
+  INPUT_STORAGE_KEY,
+  REMEMBER_STORAGE_KEY,
+  BLOCKED_STATUS,
+  NEWER_VERSION_STATUS,
+  OPTED_OUT_STATUS,
+  QUOTA_STATUS,
+  SAVED_STATUS,
+  UNREADABLE_STATUS,
+} from './config/browserStore';
+import { INPUT_SCHEMA_VERSION } from './models/types';
+import { createTestInput } from './logic/testInput';
+
+vi.mock('recharts', async importOriginal => {
+  const charts = await importOriginal<typeof import('recharts')>();
+  return {
+    ...charts,
+    ResponsiveContainer: ({ children }: { children: ReactNode }) =>
+      <charts.ResponsiveContainer width={700} height={280}>{children}</charts.ResponsiveContainer>,
+  };
+});
+
+let root: Root;
+let container: HTMLDivElement;
+let storage: {
+  getItem: (key: string) => string | null;
+  setItem: (key: string, value: string) => void;
+  removeItem: (key: string) => void;
+  data: Map<string, string>;
+};
+
+function install(seed: Record<string, string> = {}, overrides: Partial<typeof storage> = {}) {
+  const data = new Map(Object.entries(seed));
+  storage = {
+    data,
+    getItem: key => data.get(key) ?? null,
+    setItem: (key, value) => { data.set(key, String(value)); },
+    removeItem: key => { data.delete(key); },
+    ...overrides,
+  };
+  vi.stubGlobal('localStorage', storage);
+}
+
+function field(label: string) {
+  const element = [...container.querySelectorAll('label')].find(el => el.textContent === label);
+  const input = element?.control;
+  if (!(input instanceof HTMLInputElement)) throw new Error(`Missing input: ${label}`);
+  return input;
+}
+
+function edit(label: string | HTMLInputElement, value: string) {
+  const input = typeof label === 'string' ? field(label) : label;
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+function click(element: Element) {
+  act(() => { element.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+}
+
+function byText(tag: string, text: string) {
+  return [...container.querySelectorAll(tag)].find(el => el.textContent?.trim() === text)!;
+}
+
+function rememberBox() {
+  const label = [...container.querySelectorAll('label')].find(el => el.textContent?.includes('Remember on this device'));
+  const input = label?.querySelector('input');
+  if (!(input instanceof HTMLInputElement)) throw new Error('Missing remember switch');
+  return input;
+}
+
+function flush(ms = 0) {
+  act(() => { vi.advanceTimersByTime(ms); });
+}
+
+function remount(node: ReactNode = <App />) {
+  act(() => root.unmount());
+  root = createRoot(container);
+  act(() => root.render(node));
+}
+
+function savedRaw() {
+  return storage.getItem(INPUT_STORAGE_KEY);
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  install();
+  container = document.createElement('div');
+  document.body.appendChild(container);
+  root = createRoot(container);
+  act(() => root.render(<App />));
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  container.remove();
+  document.documentElement.classList.remove('dark');
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+it('does not write demo numbers on a fresh visit and saves a valid edit before the calculation pause', () => {
+  flush(500);
+  expect(savedRaw()).toBeNull();
+  expect(container.textContent).not.toContain(SAVED_STATUS);
+  expect(rememberBox().checked).toBe(true);
+  edit('Savings', '424242');
+  flush(0);
+  expect(savedRaw()).toContain('424242');
+  expect(container.textContent).toContain(SAVED_STATUS);
+  expect(container.textContent).toContain('updating');
+  remount(<App initialInput={structuredClone(POLAND_DEFAULTS)} />);
+  expect(field('Savings').value).toBe('424242');
+  expect(container.textContent).toContain(SAVED_STATUS);
+});
+
+it('remembers several scenarios, a renamed offer, a disabled lease and a property edit across remount', () => {
+  edit('Savings', '424242');
+  click(byText('button', 'Add Cash'));
+  const price = container.querySelector<HTMLInputElement>('[id$="-propertyPrice"]')!;
+  edit(price, '654321');
+  const cash = byText('h3', 'Cash').closest('section')!;
+  click(cash.querySelector('[aria-label="Move up"]')!);
+  edit(cash.querySelector<HTMLInputElement>('[id$="-name"]')!, 'Buyer');
+  click(container.querySelector('[aria-label="Enable Rent"]')!);
+  flush(0);
+  remount();
+  const names = [...container.querySelectorAll<HTMLInputElement>('[id^="scenario-"][id$="-name"]')].map(el => el.value);
+  expect(names).toEqual(['Mortgage', 'Buyer', 'Rent']);
+  expect(container.querySelector<HTMLInputElement>('[id$="-propertyPrice"]')!.value).toBe('654321');
+  expect(container.querySelector<HTMLInputElement>('[aria-label="Enable Rent"]')!.checked).toBe(false);
+  expect(field('Savings').value).toBe('424242');
+});
+
+it('does not replace the last valid save with an incomplete draft', () => {
+  edit('Savings', '424242');
+  flush(0);
+  edit('Savings', '');
+  flush(500);
+  expect(savedRaw()).toContain('424242');
+  expect(savedRaw()).not.toContain('null');
+  expect(container.textContent).toContain(SAVED_STATUS);
+  remount();
+  expect(field('Savings').value).toBe('424242');
+});
+
+it('removes saved numbers on opt-out, keeps the form, and stays off across reload and reset', () => {
+  storage.setItem('theme', 'dark');
+  storage.setItem('unrelated', 'keep');
+  edit('Savings', '424242');
+  flush(0);
+  click(rememberBox());
+  expect(field('Savings').value).toBe('424242');
+  expect(savedRaw()).toBeNull();
+  expect(container.textContent).toContain(OPTED_OUT_STATUS);
+  expect(container.textContent).not.toContain(SAVED_STATUS);
+  flush(500);
+  expect(savedRaw()).toBeNull();
+  expect(storage.getItem('theme')).toBe('dark');
+  expect(storage.getItem('unrelated')).toBe('keep');
+  remount();
+  expect(field('Savings').value).toBe(String(POLAND_DEFAULTS.user.initialSavings));
+  expect(rememberBox().checked).toBe(false);
+  click(byText('button', 'Reset'));
+  click(byText('button', 'Reset demo data'));
+  expect(rememberBox().checked).toBe(false);
+  expect(storage.getItem(REMEMBER_STORAGE_KEY)).toBe('0');
+  expect(savedRaw()).toBeNull();
+  expect(storage.getItem('theme')).toBe('dark');
+});
+
+it('saves the current form again when remembering is turned back on, but not untouched demo data', () => {
+  edit('Savings', '424242');
+  click(rememberBox());
+  flush(500);
+  expect(savedRaw()).toBeNull();
+  click(rememberBox());
+  flush(0);
+  expect(savedRaw()).toContain('424242');
+  remount();
+  install();
+  remount();
+  flush(500);
+  expect(savedRaw()).toBeNull();
+  click(rememberBox());
+  click(rememberBox());
+  flush(500);
+  expect(savedRaw()).toBeNull();
+  expect(container.textContent).not.toContain(SAVED_STATUS);
+});
+
+it('asks before reset, clears only calculator numbers, and can undo', () => {
+  storage.setItem('theme', 'dark');
+  storage.setItem('unrelated', 'keep');
+  edit('Savings', '424242');
+  flush(0);
+  click(byText('button', 'Reset'));
+  expect(field('Savings').value).toBe('424242');
+  click(byText('button', 'Cancel'));
+  expect(field('Savings').value).toBe('424242');
+  expect(savedRaw()).toContain('424242');
+  click(byText('button', 'Reset'));
+  click(byText('button', 'Reset demo data'));
+  expect(field('Savings').value).toBe(String(POLAND_DEFAULTS.user.initialSavings));
+  expect(savedRaw()).toBeNull();
+  expect(container.textContent).not.toContain(SAVED_STATUS);
+  expect(storage.getItem('theme')).toBe('dark');
+  expect(storage.getItem('unrelated')).toBe('keep');
+  expect(rememberBox().checked).toBe(true);
+  flush(500);
+  expect(savedRaw()).toBeNull();
+  click(byText('button', 'Undo reset'));
+  flush(0);
+  expect(field('Savings').value).toBe('424242');
+  expect(savedRaw()).toContain('424242');
+  expect(container.textContent).toContain(SAVED_STATUS);
+  expect(storage.getItem('theme')).toBe('dark');
+});
+
+it('cancels a pending save when the demo reset happens first', () => {
+  edit('Savings', '424242');
+  click(byText('button', 'Reset'));
+  click(byText('button', 'Reset demo data'));
+  flush(500);
+  expect(savedRaw()).toBeNull();
+  expect(field('Savings').value).toBe(String(POLAND_DEFAULTS.user.initialSavings));
+  expect(container.textContent).not.toContain(SAVED_STATUS);
+});
+
+it('migrates a legacy payload on visit and keeps disabled status and savings', () => {
+  act(() => root.unmount());
+  const legacy = createTestInput();
+  legacy.user.initialSavings = 111222;
+  legacy.mortgage.enabled = false;
+  install({ [INPUT_STORAGE_KEY]: JSON.stringify(legacy), theme: 'dark' });
+  root = createRoot(container);
+  act(() => root.render(<App />));
+  expect(field('Savings').value).toBe('111222');
+  expect(container.querySelector<HTMLInputElement>('[aria-label="Enable Mortgage"]')!.checked).toBe(false);
+  flush(0);
+  const saved = JSON.parse(savedRaw()!);
+  expect(saved.version).toBe(INPUT_SCHEMA_VERSION);
+  expect(saved.input.user.initialSavings).toBe(111222);
+  expect(saved.input.scenarios[0]).toMatchObject({ kind: 'mortgage', enabled: false });
+  expect(storage.getItem('theme')).toBe('dark');
+  remount();
+  expect(field('Savings').value).toBe('111222');
+  expect(container.querySelector<HTMLInputElement>('[aria-label="Enable Mortgage"]')!.checked).toBe(false);
+});
+
+it('leaves a newer or unreadable payload untouched until a deliberate reset', () => {
+  act(() => root.unmount());
+  const newer = JSON.stringify({ version: INPUT_SCHEMA_VERSION + 8, input: { keep: true } });
+  install({ [INPUT_STORAGE_KEY]: newer, unrelated: 'keep' });
+  root = createRoot(container);
+  act(() => root.render(<App />));
+  expect(container.textContent).toContain(NEWER_VERSION_STATUS);
+  expect(container.textContent).not.toContain(SAVED_STATUS);
+  edit('Savings', '424242');
+  flush(500);
+  expect(savedRaw()).toBe(newer);
+  click(byText('button', 'Reset'));
+  click(byText('button', 'Reset demo data'));
+  expect(savedRaw()).toBeNull();
+  expect(storage.getItem('unrelated')).toBe('keep');
+  click(byText('button', 'Undo reset'));
+  expect(savedRaw()).toBe(newer);
+  expect(container.textContent).toContain(NEWER_VERSION_STATUS);
+
+  const broken = '{';
+  storage.setItem(INPUT_STORAGE_KEY, broken);
+  remount();
+  expect(container.textContent).toContain(UNREADABLE_STATUS);
+  flush(500);
+  expect(savedRaw()).toBe(broken);
+  expect(container.textContent).not.toContain(SAVED_STATUS);
+});
+
+it('stays usable when saving is full or storage is blocked, without claiming success', () => {
+  act(() => root.unmount());
+  const data = new Map<string, string>([['theme', 'dark'], ['unrelated', 'keep']]);
+  install({}, {
+    getItem: key => data.get(key) ?? null,
+    setItem: (key, value) => {
+      if (key === 'theme') { data.set(key, String(value)); return; }
+      throw new DOMException('full', 'QuotaExceededError');
+    },
+    removeItem: key => { data.delete(key); },
+  });
+  storage.data = data;
+  root = createRoot(container);
+  act(() => root.render(<App />));
+  edit('Savings', '424242');
+  flush(0);
+  expect(container.textContent).toContain(QUOTA_STATUS);
+  expect(container.textContent).not.toContain(SAVED_STATUS);
+  expect(field('Savings').value).toBe('424242');
+  expect(data.get('theme')).toBe('dark');
+  expect(data.get(INPUT_STORAGE_KEY)).toBeUndefined();
+
+  const removed: string[] = [];
+  vi.stubGlobal('localStorage', {
+    getItem(key: string) {
+      if (key === 'theme') return 'dark';
+      throw new DOMException('denied', 'SecurityError');
+    },
+    setItem() { throw new DOMException('denied', 'SecurityError'); },
+    removeItem(key: string) { removed.push(key); throw new DOMException('denied', 'SecurityError'); },
+  });
+  document.documentElement.classList.remove('dark');
+  remount();
+  expect(document.documentElement.classList.contains('dark')).toBe(true);
+  expect(container.textContent).toContain(BLOCKED_STATUS);
+  expect(container.textContent).not.toContain(SAVED_STATUS);
+  expect(field('Savings')).toBeInstanceOf(HTMLInputElement);
+  expect(removed).not.toContain('theme');
+  click(byText('button', 'Reset'));
+  click(byText('button', 'Reset demo data'));
+  expect(field('Savings').value).toBe(String(POLAND_DEFAULTS.user.initialSavings));
+  expect(removed).not.toContain('theme');
+  expect(document.documentElement.classList.contains('dark')).toBe(true);
+});

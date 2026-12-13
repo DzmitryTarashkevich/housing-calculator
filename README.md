@@ -1,0 +1,80 @@
+# Housing Calculator
+
+Compare mortgage, rent, and cash purchase offers that share the same savings, income, and monthly housing budget. The starting example is one property with Mortgage and Rent. Add Cash, other properties, or several offers of the same type.
+
+These figures are planning estimates. They are not a mortgage offer, tax return, or legal advice. The model is nominal: inflation does not reduce investment returns or home-price growth. Utility bills are not included. A strategy stops when its portfolio cannot cover a payment; it does not take a new loan. Small differences in your assumptions can change which option finishes ahead.
+
+## Run locally
+
+Verified with Node 26.15.0 and npm 11.21.3. `.node-version` pins that Node release, and `package.json` accepts the Node 26 line. Vite 7 itself allows a wider range; other Node versions were not checked. Install from the lockfile:
+
+```bash
+npm ci
+npm run dev
+```
+
+The dev server stays at the site root, normally [http://localhost:5173/](http://localhost:5173/). Other checks:
+
+```bash
+npm test
+npm run lint
+npm run build
+npm run preview
+```
+
+`npm run build` writes a static `dist` directory with relative asset paths. The same files can be opened at a domain root or in a subdirectory. `npm run preview` serves that build from the root. To force a prefix instead:
+
+```bash
+npm run build -- --base /your-repository/
+PAGES_BASE=/your-repository/ npm run build
+```
+
+No calculation server is required. The page does not post financial inputs anywhere.
+
+## What is saved
+
+Correct calculator input is saved in this browser by default (`localStorage` on this origin only). The page says when that save exists. Turn **Remember on this device** off on a shared computer: the saved input is deleted, and later edits stay in memory. That off choice is remembered. **Reset** asks for confirmation, restores the neutral demo, and does not change the theme or other sites' keys. The demo is not written immediately on open or immediately after reset. An incomplete draft does not replace the last valid save.
+
+Nothing is stored in the URL, and there is no account or sync. `http://localhost:5173/` and a published address do not share saved input. Paths on one `github.io` host do share one origin, so another page on that host can read these numbers in the same browser profile. A separate domain is the stronger privacy boundary. CSV download is a local file of results, not a copy of the saved profile, and it is not uploaded.
+
+## GitHub Pages
+
+To publish this project or a fork:
+
+1. Push the reviewed source only. Keep private profiles, notes, exports, and generated `dist` out of Git.
+2. In Settings → Pages → Build and deployment, set Source to **GitHub Actions**.
+3. Open Actions → **Publish GitHub Pages** → **Run workflow**. A normal push does not publish.
+4. The workflow runs `npm ci`, tests, lint, and the production build, then uploads only `dist`. It uses the Pages base path and sets the source link to the exact commit built.
+
+To roll back, redeploy a previous successful Pages deployment or dispatch the workflow from a branch or tag with the earlier build. Share the site URL to use the calculator without Node. Saved inputs are not part of the link.
+
+## Project layout
+
+```
+src/
+  ├── components/          # React components
+  ├── logic/               # Simulation, validation, and CSV export
+  ├── models/types.ts      # Input and result contract
+  ├── config/              # Neutral demo, migration, and browser storage
+  └── utils/
+```
+
+Business rules live in `src/logic/engine.ts`. The neutral demo is `src/config/defaults.ts`. No private profile is loaded.
+
+## Stack
+
+- **React** + **TypeScript**
+- **Vite** (build tool)
+- **TailwindCSS** (styling)
+- **Recharts** (data visualization)
+- **Vitest** (testing)
+
+## Documentation
+
+- [SPEC.md](SPEC.md) — requirements, formulas, interface, and [test coverage](SPEC.md#12-автотесты).
+- [ARCHITECTURE.md](ARCHITECTURE.md) — modules, contracts, and limits.
+- [WORKFLOW_STATE.md](WORKFLOW_STATE.md) — current status, decisions, and open questions.
+
+## License
+
+Copyright © 2025–2026 Housing Calculator contributors. The project's original code is licensed under [GNU GPL version 3 only](LICENSE), without warranty. Dependencies and starter template code retain their own licenses; see the built site's dependency notices and the [build tool notices](public/build-tool-notices.txt).
