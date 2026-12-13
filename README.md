@@ -1,5 +1,7 @@
 # Housing Calculator
 
+[Open the calculator](https://dzmitrytarashkevich.github.io/housing-calculator/) — no installation needed.
+
 Compare mortgage, rent, and cash purchase offers that share the same savings, income, and monthly housing budget. The starting example is one property with Mortgage and Rent. Add Cash, other properties, or several offers of the same type.
 
 These figures are planning estimates. They are not a mortgage offer, tax return, or legal advice. The model is nominal: inflation does not reduce investment returns or home-price growth. Utility bills are not included. A strategy stops when its portfolio cannot cover a payment; it does not take a new loan. Small differences in your assumptions can change which option finishes ahead.
