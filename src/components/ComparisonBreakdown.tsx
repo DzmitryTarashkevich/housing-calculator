@@ -1,9 +1,17 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { ChevronDown, ChevronUp, Trophy, Search } from 'lucide-react';
 import type { SimulationResult, SimulationInput, ScenarioId } from '../models/types';
 import { formatMoney } from '../utils/helpers';
-import { ScenarioDeepDive } from './ScenarioDeepDive';
 import { displayNames, scenarioColor } from '../config/constants';
+
+function DetailsUnavailable() {
+  return <p role="status" className="p-4 text-sm">Could not load scenario details. Reload the page to try again.</p>;
+}
+
+const ScenarioDeepDive = lazy(() => import('./ScenarioDeepDive').then(
+  module => ({ default: module.ScenarioDeepDive }),
+  () => ({ default: DetailsUnavailable }),
+));
 
 interface ComparisonBreakdownProps {
   result: SimulationResult;
@@ -113,7 +121,9 @@ export function ComparisonBreakdown({ result, input, horizonYears }: ComparisonB
         {expanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
       </button>}
       {detail?.source === result && (
-        <ScenarioDeepDive onClose={() => setDetail(undefined)} result={result} input={input} initialScenario={detail.id} />
+        <Suspense fallback={<p role="status" className="p-4 text-sm">Loading scenario details…</p>}>
+          <ScenarioDeepDive onClose={() => setDetail(undefined)} result={result} input={input} initialScenario={detail.id} />
+        </Suspense>
       )}
     </div>
   );

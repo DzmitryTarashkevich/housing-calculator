@@ -6,8 +6,9 @@
 Бэкенд отсутствует. Вся бизнес-логика выполняется в браузере.
 
 **Стек:**
-- Runtime: React 19, TypeScript 6.0
-- Build: Vite 8
+- Runtime: React 19
+- Build: Vite 8; `npm run build` напрямую запускает TypeScript 7 из `typescript-compiler`, чтобы не зависеть от выбора `tsc` в `.bin`
+- Lint: ESLint 10, API TypeScript 6 через `typescript` → `@typescript/typescript6`
 - Styling: TailwindCSS 4
 - Charts: Recharts 3
 - Tests: Vitest 5
@@ -137,7 +138,7 @@ export function runSimulation(input: SimulationInput): SimulationResult
 2. Пустое числовое поле (`valueAsNumber` → `NaN`) отображается пустым. `App` вызывает `validateInput`; новое изменение отменяет старый таймер. При ошибке таймер не ставится. Переход к полю открывает нужный блок `More`. Значения скрытых неактивных полей не участвуют в расчёте.
 3. `debouncedInput` — последний корректный снимок или `null`, если его ещё нет. Начальный корректный снимок принимается сразу; последующие — через 300 мс. Сохранение в браузер эту паузу не ждёт: в очередь на одну макрозадачу попадает уже корректный снимок. Пустое или нечисловое поле туда не ставится и не заменяет последнюю успешную запись.
 4. `useMemo` вызывает `runSimulation` только для принятого снимка. Пока черновик отличается, предыдущие результаты явно отмечены, нагрузка, причины недоступности у полей, фиксация бюджета и экспорт временно недоступны. В детализацию всегда попадают согласованные `result` и `debouncedInput`.
-5. `ComparisonBreakdown` монтирует `ScenarioDeepDive` по ID выбранного заголовка. Столбец Recharts и список периодов выбирают один срез. Накопление сохраняет конец интервала; смена стратегии и гранулярности возвращает первый период. Новый результат закрывает предыдущую детализацию и скрывает прежнюю подсказку. Графики строятся в порядке `scenarioList` только для начатых историй, одновременные обгоны объединяются по месяцу.
+5. `ComparisonBreakdown` загружает отдельный модуль `ScenarioDeepDive` при первом выборе и монтирует окно по ID заголовка. Столбец Recharts и список периодов выбирают один срез. Накопление сохраняет конец интервала; смена стратегии и гранулярности возвращает первый период. Новый результат закрывает предыдущую детализацию и скрывает прежнюю подсказку. Графики строятся в порядке `scenarioList` только для начатых историй, одновременные обгоны объединяются по месяцу.
 6. `timelineMonths(result, timeUnit)` и `timelineLabel()` в `utils/helpers.ts` задают общие точки и подписи таблицы и графиков, включая конец неполного года каждой истории. Подсказка ячейки получает `periodSnapshot` на дату строки. Нет значения — `null` на графике, «—» в таблице, пустое поле в `exportToCSV(result)`. CSV группирует колонки по ID и имени, включая стоимость каждого объекта и долг каждой ипотеки, до `historyLength − 1`. Без историй блок Timeline скрыт; при одном `t=0` доступны таблица и CSV, но не графики.
 
 ---
@@ -176,7 +177,8 @@ export function runSimulation(input: SimulationInput): SimulationResult
 - Текущий статус публичного репозитория и GitHub Pages — в [WORKFLOW_STATE.md](WORKFLOW_STATE.md#release-status).
 - В публикуемый набор не входят личный профиль, локальный отчёт, каталог промптов, правила редактора, `.env`, CSV, PDF, резервные копии, каталоги IDE, логи и `dist`. Сборка не импортирует личный профиль. Артефакт Pages — только `dist`.
 - `vite` и `vite preview` используют `base: '/'`. Сборка без параметров использует относительный `base: './'`, поэтому одни и те же файлы открываются в корне сайта и во вложенном пути. `PAGES_BASE` или `vite build --base` подставляют явный префикс, в том числе `base_path` из GitHub Pages. Имя репозитория в исходниках не записано.
-- [`.github/workflows/pages.yml`](.github/workflows/pages.yml) запускается только вручную. Он выполняет `npm ci`, `npm audit --audit-level=high`, тесты, lint и сборку, загружает артефакт из `dist` и затем вызывает `deploy-pages`. Push сайт не обновляет. [`ci.yml`](.github/workflows/ci.yml) на каждый push и pull request выполняет те же проверки, поэтому предложения Dependabot проверяются до слияния. Dependabot ([`.github/dependabot.yml`](.github/dependabot.yml)) еженедельно предлагает обновления npm и GitHub Actions; для `typescript` игнорируются версии `>=7.0.0`, пока `typescript-eslint` требует `<6.1.0`. В репозитории включены vulnerability alerts и automated security fixes. Версия Node — [`.node-version`](.node-version), зависимости — в `package-lock.json`.
+- [`.github/workflows/pages.yml`](.github/workflows/pages.yml) запускается только вручную. Он выполняет `npm ci`, `npm audit --audit-level=high`, тесты, lint и сборку, загружает артефакт из `dist` и затем вызывает `deploy-pages`. Push сайт не обновляет.
+- [`ci.yml`](.github/workflows/ci.yml) выполняет те же проверки на push и pull request. Защита `release` требует зелёный статус `check` от GitHub Actions без обязательных ревью. Dependabot ([`.github/dependabot.yml`](.github/dependabot.yml)) еженедельно предлагает обновления npm и GitHub Actions; уведомления и PR с исправлениями известных уязвимостей включены. Версия Node — [`.node-version`](.node-version), зависимости — в `package-lock.json`.
 - Оригинальный код проекта под [GPL-3.0-only](LICENSE). Vite включает копию GPL и генерирует `third-party-licenses.txt` для собранных зависимостей. `public/build-tool-notices.txt` сохраняет уведомления о лицензиях шаблона, bootstrap-кода и CSS. Workflow передаёт `VITE_SOURCE_URL` со ссылкой на точный SHA сборки; все ссылки находятся внизу страницы.
 
 ### 6.2. Performance

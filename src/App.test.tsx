@@ -67,6 +67,11 @@ function click(element: Element) {
   act(() => { element.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
 }
 
+async function clickAndLoadDetails(element: Element) {
+  click(element);
+  await act(() => vi.dynamicImportSettled());
+}
+
 function resetDemo() {
   click(byText('button', 'Reset'));
   click(byText('button', 'Reset demo data'));
@@ -85,7 +90,7 @@ function settle() {
   act(() => vi.advanceTimersByTime(300));
 }
 
-it('resets to a neutral pair, adds, renames and moves independent loans, then removes the selected offer', () => {
+it('resets to a neutral pair, adds, renames and moves independent loans, then removes the selected offer', async () => {
   resetDemo();
   settle();
   const headers = () => [...container.querySelector('table')!.querySelectorAll('thead th')].map(th => th.textContent).slice(1);
@@ -105,7 +110,7 @@ it('resets to a neutral pair, adds, renames and moves independent loans, then re
   click(scope.querySelector('[aria-label="Move up"]')!);
   settle();
   expect(headers()).toEqual(['Bank B', 'Mortgage', 'Rent', 'Cash']);
-  click(byText('th', 'Bank B'));
+  await clickAndLoadDetails(byText('th', 'Bank B'));
   expect(document.querySelector('dialog')?.textContent).toContain('Mortgage Rate4.5%');
   click(scope.querySelector('[aria-label="Remove scenario"]')!);
   settle();
@@ -271,9 +276,9 @@ it('distinguishes blank percentage edits from zero and handles no income', () =>
   expect(document.body.textContent).not.toMatch(/NaN|Infinity/);
 });
 
-it('opens the clicked scenario each time and renders insurance in Cash Flow', () => {
+it('opens the clicked scenario each time and renders insurance in Cash Flow', async () => {
   for (const [name, detail] of [['Rent', 'Monthly Rent'], ['Cash', 'Cash Discount'], ['Mortgage', 'Mortgage Rate']]) {
-    click(byText('th', name));
+    await clickAndLoadDetails(byText('th', name));
     expect(document.body.textContent).toContain('Scenario Deep Dive');
     expect(byText('span', detail)).toBeDefined();
     if (name === 'Mortgage') {
@@ -285,13 +290,13 @@ it('opens the clicked scenario each time and renders insurance in Cash Flow', ()
   }
 });
 
-it('opens both named native dialogs and closes them on cancel', () => {
+it('opens both named native dialogs and closes them on cancel', async () => {
   for (const [trigger, name] of [
     [container.querySelector('[aria-label="How it works"]')!, 'How are these values calculated?'],
     [byText('button', 'Mortgage'), 'Scenario Deep Dive'],
   ] as const) {
     expect(trigger).toBeTruthy();
-    click(trigger);
+    await clickAndLoadDetails(trigger);
     const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')!;
     expect(dialog?.getAttribute('aria-label')).toBe(name);
     act(() => { dialog.dispatchEvent(new Event('cancel', { bubbles: true, cancelable: true })); });
@@ -312,8 +317,8 @@ it('keeps Savings help separate from the input label and accessible on focus', (
   expect(savings).not.toBe(document.activeElement);
 });
 
-it('selects a period from a rendered Recharts bar', () => {
-  click(byText('th', 'Mortgage'));
+it('selects a period from a rendered Recharts bar', async () => {
+  await clickAndLoadDetails(byText('th', 'Mortgage'));
   act(() => { vi.advanceTimersByTime(2000); });
   const bars = document.querySelectorAll('.recharts-bar-rectangle path');
   expect(bars.length).toBeGreaterThan(1);
@@ -338,8 +343,8 @@ it('explains the transaction, yearly totals and monthly totals in the timeline',
   expect(tooltip(13, 5)).toMatch(/Month13.*Rent2575zł.*Insurance10zł.*2585zł/);
 });
 
-it('uses the selected end month for cumulative chart, payments and monthly detail', () => {
-  click(byText('th', 'Rent'));
+it('uses the selected end month for cumulative chart, payments and monthly detail', async () => {
+  await clickAndLoadDetails(byText('th', 'Rent'));
   act(() => { vi.advanceTimersByTime(2000); });
   click(document.querySelectorAll('.recharts-bar-rectangle path')[1]);
   click(byText('button', 'Cumulative'));
@@ -470,7 +475,7 @@ it('asks for the introductory rate after its period and accepts explicit zero', 
   expect(byText('h3', 'Profile').closest('section')!.textContent!.replace(/\s/g, '')).toContain('2510');
 });
 
-it('displays the income cap and valid partial history without pretending it is final', () => {
+it('displays the income cap and valid partial history without pretending it is final', async () => {
   edit('Savings', '125000');
   edit('Monthly Income', '2600');
   act(() => { vi.advanceTimersByTime(300); });
@@ -487,7 +492,7 @@ it('displays the income cap and valid partial history without pretending it is f
   expect(rows[9].children[1].textContent).toMatch(/\d/);
   expect(rows[10].children[1].textContent).toBe('—');
   expect(rows[120].children[2].textContent).toMatch(/\d/);
-  click(byText('th', 'Mortgage'));
+  await clickAndLoadDetails(byText('th', 'Mortgage'));
   expect(document.body.textContent).toMatch(/through month 9\b/i);
   expect(document.body.textContent).toContain('Months 1–9 Breakdown');
   expect(document.body.textContent).not.toContain('Final Net Worth');
@@ -495,12 +500,12 @@ it('displays the income cap and valid partial history without pretending it is f
   expect(document.body.textContent).toContain('Month 1 Breakdown');
 });
 
-it('handles a start-only history', () => {
+it('handles a start-only history', async () => {
   edit('Savings', '5000');
   edit('Monthly Income', '0');
   act(() => { vi.advanceTimersByTime(300); });
   expect(container.textContent).toMatch(/month 1\b/i);
-  click(byText('th', 'Rent'));
+  await clickAndLoadDetails(byText('th', 'Rent'));
   expect(document.body.textContent).toContain('No monthly payments were covered');
   expect(document.body.textContent).toContain('Recoverable Deposit');
   expect(document.body.textContent).not.toMatch(/NaN|Infinity|Final Net Worth/);
