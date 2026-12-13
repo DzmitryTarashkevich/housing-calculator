@@ -1,5 +1,5 @@
 import React from 'react';
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, AreaChart, Area, ReferenceLine, ReferenceDot } from 'recharts';
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, AreaChart, Area, ReferenceLine, ReferenceDot, type TooltipContentProps } from 'recharts';
 import type { SimulationResult, CrossoverPoint } from '../models/types';
 import { formatMoney, formatCurrencyShort, timelineMonths, timelineLabel } from '../utils/helpers';
 import { displayNames, scenarioColor } from '../config/constants';
@@ -9,12 +9,6 @@ interface ChartsProps {
   timeUnit: 'year' | 'month';
 }
 
-interface ChartTooltip {
-  active: boolean;
-  label?: number | string;
-  payload: readonly { name: string; value: number; color?: string }[];
-}
-
 const legendStyle = { maxHeight: 84, overflowY: 'auto', overflowWrap: 'anywhere' } as const;
 
 export const Charts: React.FC<ChartsProps> = ({ result, timeUnit }) => {
@@ -22,7 +16,7 @@ export const Charts: React.FC<ChartsProps> = ({ result, timeUnit }) => {
   const names = displayNames(result.scenarioList);
 
   // Chart data tooltip
-  const renderTooltip = ({ active, payload, label }: ChartTooltip) => {
+  const renderTooltip = ({ active, payload, label }: TooltipContentProps) => {
     if (active && payload && payload.length) {
       return (
         <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 p-3 rounded shadow-lg text-sm">
@@ -34,7 +28,7 @@ export const Charts: React.FC<ChartsProps> = ({ result, timeUnit }) => {
               <div key={index} className="flex items-center justify-between gap-4">
                 <span style={{ color: entry.color }}>{entry.name}:</span>
                 <span className="font-medium text-gray-900 dark:text-white">
-                  {formatMoney(entry.value)}
+                  {formatMoney(Number(entry.value ?? 0))}
                 </span>
               </div>
             ))}

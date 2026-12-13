@@ -6,11 +6,11 @@
 Бэкенд отсутствует. Вся бизнес-логика выполняется в браузере.
 
 **Стек:**
-- Runtime: React 19, TypeScript 5.9
-- Build: Vite 7
+- Runtime: React 19, TypeScript 6.0
+- Build: Vite 8
 - Styling: TailwindCSS 4
 - Charts: Recharts 3
-- Tests: Vitest 4
+- Tests: Vitest 5
 
 ---
 
@@ -176,7 +176,7 @@ export function runSimulation(input: SimulationInput): SimulationResult
 - Текущий статус публичного репозитория и GitHub Pages — в [WORKFLOW_STATE.md](WORKFLOW_STATE.md#release-status).
 - В публикуемый набор не входят личный профиль, локальный отчёт, каталог промптов, правила редактора, `.env`, CSV, PDF, резервные копии, каталоги IDE, логи и `dist`. Сборка не импортирует личный профиль. Артефакт Pages — только `dist`.
 - `vite` и `vite preview` используют `base: '/'`. Сборка без параметров использует относительный `base: './'`, поэтому одни и те же файлы открываются в корне сайта и во вложенном пути. `PAGES_BASE` или `vite build --base` подставляют явный префикс, в том числе `base_path` из GitHub Pages. Имя репозитория в исходниках не записано.
-- [`.github/workflows/pages.yml`](.github/workflows/pages.yml) запускается только вручную. Он выполняет `npm ci`, тесты, lint и сборку, загружает артефакт из `dist` и затем вызывает `deploy-pages`. Push сайт не обновляет. Версия Node — [`.node-version`](.node-version), зависимости — в `package-lock.json`.
+- [`.github/workflows/pages.yml`](.github/workflows/pages.yml) запускается только вручную. Он выполняет `npm ci`, `npm audit --audit-level=high`, тесты, lint и сборку, загружает артефакт из `dist` и затем вызывает `deploy-pages`. Push сайт не обновляет. [`ci.yml`](.github/workflows/ci.yml) на каждый push и pull request выполняет те же проверки, поэтому предложения Dependabot проверяются до слияния. Dependabot ([`.github/dependabot.yml`](.github/dependabot.yml)) еженедельно предлагает обновления npm и GitHub Actions; для `typescript` игнорируются версии `>=7.0.0`, пока `typescript-eslint` требует `<6.1.0`. В репозитории включены vulnerability alerts и automated security fixes. Версия Node — [`.node-version`](.node-version), зависимости — в `package-lock.json`.
 - Оригинальный код проекта под [GPL-3.0-only](LICENSE). Vite включает копию GPL и генерирует `third-party-licenses.txt` для собранных зависимостей. `public/build-tool-notices.txt` сохраняет уведомления о лицензиях шаблона, bootstrap-кода и CSS. Workflow передаёт `VITE_SOURCE_URL` со ссылкой на точный SHA сборки; все ссылки находятся внизу страницы.
 
 ### 6.2. Performance
@@ -209,7 +209,7 @@ export function runSimulation(input: SimulationInput): SimulationResult
 
 ## 8. Структура директорий
 
-В корне также лежат `index.html`, `package.json`, `package-lock.json`, `.node-version`, `vite.config.ts` и ручной workflow `.github/workflows/pages.yml`. `dist` создаётся сборкой и в репозиторий не входит.
+В корне также лежат `index.html`, `package.json`, `package-lock.json`, `.node-version`, `vite.config.ts`, ручной workflow `.github/workflows/pages.yml`, CI `.github/workflows/ci.yml` и `.github/dependabot.yml`. `dist` создаётся сборкой и в репозиторий не входит.
 
 ```
 src/

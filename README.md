@@ -8,7 +8,7 @@ These figures are planning estimates. They are not a mortgage offer, tax return,
 
 ## Run locally
 
-Verified with Node 26.15.0 and npm 11.21.3. `.node-version` pins that Node release, and `package.json` accepts the Node 26 line. Vite 7 itself allows a wider range; other Node versions were not checked. Install from the lockfile:
+Verified with Node 26.15.0 and npm 11.21.3. `.node-version` pins that Node release, and `package.json` accepts the Node 26 line. Vite 8 itself allows a wider range; other Node versions were not checked. Install from the lockfile:
 
 ```bash
 npm ci

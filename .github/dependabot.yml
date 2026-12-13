@@ -1,0 +1,20 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    # typescript-eslint 8.x declares peer typescript <6.1.0; TS 7 dropped the
+    # classic JS API it parses with. Remove this once typescript-eslint supports TS 7.
+    ignore:
+      - dependency-name: "typescript"
+        versions:
+          - ">= 7.0.0"
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5

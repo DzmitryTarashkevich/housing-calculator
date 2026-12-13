@@ -348,7 +348,8 @@ function prepare(scenario: Scenario, property: PropertyInputs | undefined, input
   const b = createEmptyBreakdown();
   b.portfolioStart = user.initialSavings;
   b.investmentDiscipline = scenario.investmentDiscipline;
-  let balance = 0, deposit = 0, propertyTaxYear = 0, base = 0;
+  let balance = 0, deposit = 0, propertyTaxYear = 0;
+  let base: number;
   let loan: ReturnType<typeof prepareLoan> | undefined;
   if (scenario.kind === 'rent') {
     b.depositPaid = scenario.initialMonthlyRent * scenario.rentDepositMonths;
