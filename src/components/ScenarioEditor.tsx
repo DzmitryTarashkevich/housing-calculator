@@ -1,14 +1,16 @@
-import { useState, type ReactNode } from 'react';
+import { useContext, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, ArrowUpRight, Copy, Ellipsis, Pencil, Plus, X } from 'lucide-react';
-import { displayNames, scenarioColor } from '../config/constants';
+import type { TermKey } from '../logic/lockedTerms';
+import { displayNames, scenarioColor, TERM_LABELS } from '../config/constants';
 import type { PropertyId, PropertyInputs, Scenario } from '../models/types';
+import { TermLock, type TermControls } from './TermLocks';
 import { Field, Input } from './ui/Input';
 import { Modal } from './ui/Modal';
 import { SettingsDisclosure, SettingsMenu } from './ui/SettingsDisclosure';
-import { useFieldIssue } from './ui/fieldIssue';
+import { InputIssueContext, useFieldIssue } from './ui/fieldIssue';
 import { action, fieldRow, fields, rowAction, select } from './ui/settingsFields';
 
-interface ScenarioEditorProps {
+interface ScenarioEditorProps extends TermControls {
   scenario: Scenario;
   name: string;
   properties: PropertyInputs[];
@@ -22,12 +24,22 @@ interface ScenarioEditorProps {
   onAddProperty: (original?: PropertyInputs) => void;
 }
 
-function offerFields(s: Scenario, scope: string, update: (next: Scenario) => void): { terms: ReactNode; details?: ReactNode } {
+function isNumericTerm(key: string): key is Exclude<TermKey, 'paymentType'> {
+  return key !== 'paymentType' && Object.hasOwn(TERM_LABELS, key);
+}
+
+function numericLocks(controls: TermControls) {
+  return (key: string) => isNumericTerm(key)
+    ? { value: controls.locks?.[key], button: <TermLock term={key} {...controls} /> }
+    : undefined;
+}
+
+function offerFields(s: Scenario, scope: string, update: (next: Scenario) => void, controls: TermControls): { terms: ReactNode; details?: ReactNode } {
   if (s.kind === 'cash') {
     return { terms: fields(scope, s, update)('cashDiscountPct', 'Cash Discount', '%', 'Reduces the price paid and purchase fees, not the market value. Zero means no discount.') };
   }
   if (s.kind === 'rent') {
-    const field = fields(scope, s, update);
+    const field = fields(scope, s, update, numericLocks(controls));
     return {
       terms: <>
         <div className={fieldRow}>
@@ -46,16 +58,17 @@ function offerFields(s: Scenario, scope: string, update: (next: Scenario) => voi
       details: field('renterInsuranceYear', 'Renter Insurance', 'PLN/yr', 'Fixed annual premium, charged in monthly instalments.'),
     };
   }
-  const field = fields(scope, s, update);
+  const field = fields(scope, s, update, numericLocks(controls));
   const extras = s.lumpSumPrepayments;
   const setExtras = (lumpSumPrepayments: typeof extras) => update({ ...s, lumpSumPrepayments });
   return {
-    terms: <div className="form-grid min-[360px]:grid-cols-[minmax(0,9rem)_minmax(0,12rem)]" role="group" aria-label="Loan terms">
+    terms: <div className="form-grid max-w-md min-[440px]:grid-cols-2" role="group" aria-label="Loan terms">
       {field('mortgageRateNominal', 'Interest Rate', '%/yr', 'Nominal annual rate after the introductory period or from month one.')}
       {field('mortgageTermYears', 'Term', 'years', 'Contractual loan length, independent of the comparison horizon.')}
       {field('downPaymentPct', 'Down Payment', '%', 'Percentage paid upfront. The balance is borrowed.')}
-      <Field id={`${scope}-paymentType`} label="Payment Type" className="w-full max-w-48">
-        <select id={`${scope}-paymentType`} className={select} value={s.paymentType}
+      <Field id={`${scope}-paymentType`} label="Payment Type" labelAction={<TermLock term="paymentType" {...controls} />} className="w-full max-w-52">
+        <select id={`${scope}-paymentType`} className={`${select} disabled:bg-accent-soft disabled:text-accent`}
+          disabled={controls.locks?.paymentType !== undefined} value={controls.locks?.paymentType ?? s.paymentType}
           onChange={e => update({ ...s, paymentType: e.target.value === 'linear' ? 'linear' : 'annuity' })}>
           <option value="annuity">Annuity (equal)</option><option value="linear">Linear (decreasing)</option>
         </select>
@@ -103,16 +116,17 @@ function offerFields(s: Scenario, scope: string, update: (next: Scenario) => voi
   };
 }
 
-export function ScenarioEditor({ scenario: s, name, properties, index, count, onChange, onClose, onDuplicate, onMove, onEditProperty, onAddProperty }: ScenarioEditorProps) {
-  const [renaming, setRenaming] = useState(false);
+export function ScenarioEditor({ scenario: s, name, properties, index, count, onChange, onClose, onDuplicate, onMove, onEditProperty, onAddProperty, ...controls }: ScenarioEditorProps) {
+  const error = useContext(InputIssueContext);
+  const [renaming, setRenaming] = useState(!s.name.trim());
   const scope = `scenario-${s.id}`;
   const propertyField = `${scope}-propertyId`;
   const propertyIssue = useFieldIssue(propertyField);
   const property = s.kind === 'rent' ? undefined : properties.find(p => p.id === s.propertyId);
   const propertyNames = displayNames(properties);
-  const { terms, details } = s.enabled ? offerFields(s, scope, onChange) : {};
+  const { terms, details } = s.enabled ? offerFields(s, scope, onChange, controls) : {};
   return <Modal id="scenario-editor" title={`Edit ${name}`}
-    className="max-h-[calc(100dvh-2rem)] max-w-2xl flex-col overflow-hidden open:flex" onClose={onClose} dismissOnBackdrop={false}>
+    className="max-h-[calc(100dvh-2rem)] max-w-lg flex-col overflow-hidden open:flex" onClose={onClose} dismissOnBackdrop={false}>
     <header className="relative z-10 flex shrink-0 items-center justify-between gap-2 border-b border-edge px-4 py-3 sm:px-5">
       <div className="flex min-w-0 items-center gap-2.5">
         <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: scenarioColor(s.id) }} />
@@ -120,7 +134,7 @@ export function ScenarioEditor({ scenario: s, name, properties, index, count, on
         {renaming && <Input autoFocus id={`${scope}-name`} label="Scenario name" className="w-full max-w-56"
           value={s.name} onChange={e => onChange({ ...s, name: e.target.value })}
           onKeyDown={e => {
-            if (e.key !== 'Enter') return;
+            if (e.key !== 'Enter' || !s.name.trim()) return;
             setRenaming(false);
             document.getElementById('scenario-editor-title')?.focus();
           }} />}
@@ -145,6 +159,9 @@ export function ScenarioEditor({ scenario: s, name, properties, index, count, on
       </div>
     </header>
     <div className="form-scroll min-h-0 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5">
+      {s.enabled && s.kind !== 'cash' && <p className="text-xs text-muted">
+        Lock terms for all {s.kind === 'mortgage' ? 'mortgages' : 'rentals'}. Unlock to restore each offer’s values.
+      </p>}
       {s.enabled ? terms : <p className="text-sm text-muted">Use Add scenario to bring this scenario back and edit its financial terms.</p>}
       {s.kind !== 'rent' && <div className="form-grid grid-cols-[minmax(0,13rem)_auto] justify-start gap-x-2">
         <Field id={propertyField} label="Property" note={propertyIssue
@@ -176,13 +193,16 @@ export function ScenarioEditor({ scenario: s, name, properties, index, count, on
         {details}
         <section className={`space-y-2${details ? ' border-t border-edge pt-3' : ''}`} aria-labelledby={`${scope}-investing`}>
           <h3 id={`${scope}-investing`} className="text-sm font-semibold">Investing</h3>
-          {fields(scope, s, onChange)('investmentDiscipline', 'Investment Discipline', '%',
+          <p className="text-xs text-muted">This lock applies to every scenario, including rentals and cash purchases.</p>
+          {fields(scope, s, onChange, numericLocks(controls))('investmentDiscipline', 'Investment Discipline', '%',
             'Share of positive monthly surplus invested. Deficits always draw the full amount from the portfolio.')}
         </section>
       </SettingsDisclosure>}
     </div>
     <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-edge bg-soft px-4 py-3 sm:px-5">
-      <p className="text-xs text-muted">Changes apply automatically when valid.</p>
+      {error
+        ? <p className="text-xs text-caution [overflow-wrap:anywhere]" role="status">{error.message}</p>
+        : <p className="text-xs text-muted">Changes apply automatically when valid.</p>}
       <button className="control control-primary shrink-0" onClick={onClose}>Done</button>
     </footer>
   </Modal>;

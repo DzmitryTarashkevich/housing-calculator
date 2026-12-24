@@ -6,6 +6,12 @@ Compare mortgage, rent, and cash purchase offers that share the same savings, in
 
 These figures are planning estimates. They are not a mortgage offer, tax return, or legal advice. The model is nominal: inflation does not reduce investment returns or home-price growth. Utility bills are not included. A strategy stops when its portfolio cannot cover a payment; it does not take a new loan. Small differences in your assumptions can change which option finishes ahead.
 
+## Compare offers on equal terms
+
+Open the pencil next to a scenario and click the lock beside a value. For example, lock the term and down payment to compare mortgage rates on the same property. The lock applies to current and future mortgages. Unlock it in the editor or above the comparison to restore each offer’s own value. Rent growth applies only to rental offers. Investment discipline under **Advanced** applies to all scenarios when locked.
+
+The **×** in a column removes the offer from the comparison. **Add scenario** lets you bring it back, permanently delete it after confirmation, or create a new offer.
+
 ## Run locally
 
 Verified with Node 26.15.0 and npm 11.21.3. `.node-version` pins that Node release, and `package.json` accepts the Node 26 line. Vite 8 itself allows a wider range; other Node versions were not checked. Install from the lockfile:

@@ -3,8 +3,11 @@ import { ChartColumn, ChevronDown, ChevronUp, Pencil, Plus, X } from 'lucide-rea
 import type { SimulationResult, SimulationInput, Scenario, ScenarioId, ScenarioKind } from '../models/types';
 import { formatMoney, formatRate } from '../utils/helpers';
 import { displayNames, scenarioColor, SCENARIO_LABELS } from '../config/constants';
+import { ActiveLocks } from './TermLocks';
+import { effectiveScenario, type TermKey } from '../logic/lockedTerms';
 import { getAffordabilityStatus } from '../logic/engine';
 import { ScenarioAvailability } from './ScenarioAvailability';
+import { Modal } from './ui/Modal';
 import { HelpTooltip } from './ui/HelpTooltip';
 import { SettingsMenu } from './ui/SettingsDisclosure';
 import { InputIssueContext } from './ui/fieldIssue';
@@ -28,6 +31,7 @@ interface ComparisonBreakdownProps {
   snapshot?: ComparisonSnapshot;
   selectedId?: ScenarioId;
   onEdit: (id: ScenarioId) => void;
+  onUnlock: (key: TermKey) => void;
   onToggle: (scenario: Scenario) => void;
   onDelete: (id: ScenarioId) => void;
   onAdd: (kind: ScenarioKind) => void;
@@ -47,6 +51,12 @@ const burdenColor = {
   risky: 'text-danger',
 };
 
+function burdenLabel(burden: number) {
+  const rounded = burden.toFixed(1);
+  return getAffordabilityStatus(Number(rounded)) === getAffordabilityStatus(burden)
+    ? `${rounded}%` : `<${Number(rounded)}%`;
+}
+
 function offerSummary(s: Scenario) {
   const rate = (n?: number) => n !== undefined && Number.isFinite(n) ? formatRate(n) : '—';
   if (s.kind === 'mortgage') {
@@ -60,7 +70,7 @@ function offerSummary(s: Scenario) {
     {' · '}{s.rentInflationAnnual > 0 ? '+' : ''}{rate(s.rentInflationAnnual)}/yr</>;
 }
 
-export function ComparisonBreakdown({ input, snapshot, selectedId, onEdit, onToggle, onDelete, onAdd, goTo }: ComparisonBreakdownProps) {
+export function ComparisonBreakdown({ input, snapshot, selectedId, onEdit, onUnlock, onToggle, onDelete, onAdd, goTo }: ComparisonBreakdownProps) {
   const error = useContext(InputIssueContext);
   const result = snapshot?.result;
   const { comparison, ranking = [], loss } = result?.metrics ?? {};
@@ -71,6 +81,7 @@ export function ComparisonBreakdown({ input, snapshot, selectedId, onEdit, onTog
   const savedNames = displayNames(input.scenarios);
   const propertyNames = displayNames(input.properties);
   const titles = displayNames(result?.scenarioList ?? []);
+  const [deleteId, setDeleteId] = useState<ScenarioId>();
   const [expanded, setExpanded] = useState(false);
   const [detail, setDetail] = useState<{ id: ScenarioId; source: SimulationResult }>();
   const names = (ids: ScenarioId[]) => ids.map(id => titles[id]).join(' and ');
@@ -90,7 +101,7 @@ export function ComparisonBreakdown({ input, snapshot, selectedId, onEdit, onTog
                   <button className="min-w-0 flex-1 truncate" title={name} onClick={() => onToggle(s)}>{name}</button>
                   <button className="shrink-0 hover:text-danger" aria-label={`Delete ${name} permanently`}
                     title={last ? 'Keep at least one saved scenario' : `Delete ${name} permanently`}
-                    disabled={last} onClick={() => onDelete(s.id)}><X size={15} aria-hidden="true" /></button>
+                    disabled={last} onClick={() => setDeleteId(s.id)}><X size={15} aria-hidden="true" /></button>
                 </div>;
               })}
             </div>
@@ -102,6 +113,7 @@ export function ComparisonBreakdown({ input, snapshot, selectedId, onEdit, onTog
         </SettingsMenu>
         {error?.field === 'add-scenario' && <p role="alert" className="w-full text-sm text-danger">{error.message}</p>}
       </header>
+      <ActiveLocks locks={input.lockedTerms} onUnlock={onUnlock} />
       <div role="region" aria-label="Comparison result"
         className="grid items-center gap-x-4 gap-y-1 border-y border-edge bg-soft px-4 py-2.5 sm:min-h-[4.375rem] sm:grid-cols-[minmax(0,1fr)_11rem] sm:px-5">
         <div className="min-w-0 [overflow-wrap:anywhere]">
@@ -168,7 +180,7 @@ export function ComparisonBreakdown({ input, snapshot, selectedId, onEdit, onTog
                     </div>
                   </div>
                   <p aria-hidden={!subtitle} title={subtitle} className="min-h-4 truncate text-xs font-normal text-muted">{subtitle}</p>
-                  <p className="mt-0.5 text-xs font-medium text-ink [overflow-wrap:anywhere]">{offerSummary(s)}</p>
+                  <p className="mt-0.5 text-xs font-medium text-ink [overflow-wrap:anywhere]">{offerSummary(effectiveScenario(s, input.lockedTerms))}</p>
                 </th>;
               })}
             </tr>
@@ -229,7 +241,7 @@ export function ComparisonBreakdown({ input, snapshot, selectedId, onEdit, onTog
                 const status = burden === undefined ? undefined : getAffordabilityStatus(burden);
                 return <td key={id} className={`border-l border-edge px-3 py-2 ${selectedId === id ? 'bg-accent-soft' : ''}`}>
                   {status && burden !== undefined
-                    ? <span className={`${burdenColor[status]} font-medium capitalize`}>{burden.toFixed(1)}% · {status}</span>
+                    ? <span className={`${burdenColor[status]} font-medium capitalize`}>{burdenLabel(burden)} · {status}</span>
                     : <span className="text-muted">{current ? 'N/A' : '—'}</span>}
                 </td>;
               })}
@@ -243,6 +255,19 @@ export function ComparisonBreakdown({ input, snapshot, selectedId, onEdit, onTog
         {expanded ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
       </button>}
       </>}
+      {deleteId && <Modal title="Delete scenario?" className="max-w-sm p-5" onClose={() => setDeleteId(undefined)}>
+        <h3 className="text-base font-semibold">Delete scenario?</h3>
+        <p className="mt-2 text-sm text-muted [overflow-wrap:anywhere]">
+          This permanently removes <strong>{savedNames[deleteId]}</strong> and its terms. Shared properties and locks stay.
+        </p>
+        <div className="mt-4 flex justify-end gap-2">
+          <button className="control control-secondary" onClick={() => setDeleteId(undefined)}>Cancel</button>
+          <button className="control bg-danger text-panel" onClick={() => {
+            setDeleteId(undefined);
+            onDelete(deleteId);
+          }}>Delete scenario</button>
+        </div>
+      </Modal>}
       {detail && snapshot && detail.source === snapshot.result && (
         <Suspense fallback={<p role="status" className="p-4 text-sm">Loading scenario details…</p>}>
           <ScenarioDeepDive onClose={() => setDetail(undefined)} result={snapshot.result} input={snapshot.input} initialScenario={detail.id} />

@@ -224,7 +224,8 @@ it('does not replace the last valid save with an incomplete draft', () => {
   flush(500);
   expect(savedRaw()).toContain('424242');
   expect(savedRaw()).not.toContain('null');
-  expect(container.textContent).toContain(SAVED_STATUS);
+  expect(container.textContent).not.toContain(SAVED_STATUS);
+  expect(container.textContent).toContain('Draft not saved');
   remount();
   expect(field('Savings').value).toBe('424242');
 });
@@ -406,4 +407,125 @@ it('stays usable when saving is full or storage is blocked, without claiming suc
   expect(field('Savings').value).toBe(String(POLAND_DEFAULTS.user.initialSavings));
   expect(removed).not.toContain(THEME_STORAGE_KEY);
   expect(document.documentElement.classList.contains('dark')).toBe(true);
+});
+
+it('honors an opt-out from another tab before pending saves and later edits', () => {
+  edit('Savings', '424242');
+  flush(0);
+  edit('Savings', '434343');
+  storage.setItem(REMEMBER_STORAGE_KEY, '0');
+  storage.removeItem(INPUT_STORAGE_KEY);
+  act(() => {
+    window.dispatchEvent(new StorageEvent('storage', {
+      key: REMEMBER_STORAGE_KEY, oldValue: null, newValue: '0',
+    }));
+  });
+  edit('Savings', '444444');
+  flush(500);
+  expect(savedRaw()).toBeNull();
+  expect(rememberBox().checked).toBe(false);
+  expect(storage.getItem(REMEMBER_STORAGE_KEY)).toBe('0');
+  remount();
+  expect(rememberBox().checked).toBe(false);
+  expect(field('Savings').value).toBe(String(POLAND_DEFAULTS.user.initialSavings));
+});
+
+it('restores the last valid save after clearing savings, resetting and undoing', () => {
+  edit('Monthly Income', '18000');
+  edit('Savings', '424242');
+  flush(0);
+  expect(savedRaw()).toContain('424242');
+  edit('Savings', '');
+  flush(500);
+  click(byText('button', 'Reset'));
+  click(byText('button', 'Reset demo data'));
+  click(byText('button', 'Undo reset'));
+  flush(500);
+  remount();
+  expect(field('Savings').value).toBe('424242');
+  expect(field('Monthly Income').value).toBe('18000');
+});
+
+it('persists later edits and the last valid rent when an incomplete rent is removed', () => {
+  click(container.querySelector('[aria-label="Edit Rent"]')!);
+  edit('Rent', '2731');
+  flush(0);
+  edit('Rent', '');
+  click(byText('button', 'Done'));
+  click(container.querySelector('[aria-label="Remove Rent from comparison"]')!);
+  edit('Savings', '454545');
+  edit('Monthly Income', '19000');
+  flush(500);
+  remount();
+  expect(field('Savings').value).toBe('454545');
+  expect(field('Monthly Income').value).toBe('19000');
+  expect(container.querySelector('[aria-label="Edit Rent"]')).toBeNull();
+  click(byText('summary', 'Add scenario'));
+  click(byText('button', 'Rent'));
+  click(container.querySelector('[aria-label="Edit Rent"]')!);
+  expect(field('Rent').value).toBe('2731');
+});
+
+it('does not overwrite a newer save from another tab on undo', () => {
+  edit('Savings', '424242');
+  flush(0);
+  click(byText('button', 'Reset'));
+  click(byText('button', 'Reset demo data'));
+  const other = structuredClone(POLAND_DEFAULTS);
+  other.user.initialSavings = 99000;
+  const raw = JSON.stringify({ version: INPUT_SCHEMA_VERSION, input: other });
+  storage.setItem(INPUT_STORAGE_KEY, raw);
+  click(byText('button', 'Undo reset'));
+  expect(field('Savings').value).toBe('424242');
+  expect(container.textContent).toContain('Another tab saved new numbers');
+  edit('Savings', '440000');
+  flush(500);
+  expect(savedRaw()).toBe(raw);
+  remount();
+  expect(field('Savings').value).toBe('99000');
+});
+
+it('restores a hidden numeric setting while another input is incomplete', () => {
+  edit('Savings', '');
+  click(container.querySelector('[aria-label="Edit Mortgage"]')!);
+  click(byText('summary', 'Advanced'));
+  const pmi = byText('label', 'PMI (Mortgage Insurance)').querySelector('input')!;
+  click(pmi);
+  edit('PMI Rate', '1.7');
+  edit('PMI Rate', '');
+  click(pmi);
+  click(byText('button', 'Done'));
+  edit('Savings', '321000');
+  flush(0);
+  remount();
+  expect(field('Savings').value).toBe('321000');
+  click(container.querySelector('[aria-label="Edit Mortgage"]')!);
+  click(byText('summary', 'Advanced'));
+  click(byText('label', 'PMI (Mortgage Insurance)').querySelector('input')!);
+  expect(field('PMI Rate').value).toBe('1.7');
+});
+
+it('preserves locked values and individual terms through reload, reset and undo', () => {
+  click(container.querySelector('[aria-label="Edit Mortgage"]')!);
+  edit('Term', '15');
+  click(document.querySelector('dialog [aria-label="Lock Term for all mortgages"]')!);
+  click(byText('button', 'Done'));
+  click(byText('summary', 'Add scenario'));
+  click(byText('button', 'Add Mortgage'));
+  edit('Interest Rate', '5');
+  click(byText('button', 'Done'));
+  flush(0);
+  remount();
+  expect(container.querySelector('[aria-label="Locked settings"]')?.textContent).toContain('15 yr');
+  click(byText('button', 'Reset'));
+  click(byText('button', 'Reset demo data'));
+  expect(container.querySelector('[aria-label="Locked settings"]')).toBeNull();
+  click(byText('button', 'Undo reset'));
+  flush(0);
+  remount();
+  click(container.querySelector('[aria-label="Edit Mortgage 2"]')!);
+  expect(field('Term').value).toBe('15');
+  click(document.querySelector('dialog [aria-label="Unlock Term for all mortgages"]')!);
+  expect(field('Term').value).toBe('25');
+  expect(field('Interest Rate').value).toBe('5');
 });

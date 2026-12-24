@@ -204,11 +204,14 @@ export function loadInput(store: KeyValueStore): LoadedInput | StoreError {
       return { kind: 'preserved', reason: 'unreadable' };
     }
     if (parsed.version > INPUT_SCHEMA_VERSION) return { kind: 'preserved', reason: 'newer' };
-    if (parsed.version !== INPUT_SCHEMA_VERSION || !('input' in parsed)) {
+    if ((parsed.version !== 1 && parsed.version !== INPUT_SCHEMA_VERSION) || !('input' in parsed)) {
       return { kind: 'preserved', reason: 'unreadable' };
     }
     const accepted = accept(parsed.input);
-    return accepted ? { kind: 'ready', ...accepted } : { kind: 'preserved', reason: 'unreadable' };
+    if (!accepted || (parsed.version === 1 && accepted.input.lockedTerms !== undefined)) {
+      return { kind: 'preserved', reason: 'unreadable' };
+    }
+    return { kind: 'ready', ...accepted };
   }
   const accepted = accept(parsed);
   return accepted

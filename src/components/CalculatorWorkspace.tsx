@@ -1,8 +1,9 @@
 import { useRef, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
+import type { TermKey } from '../logic/lockedTerms';
 import { newProperty, newScenario } from '../config/defaults';
 import { displayNames } from '../config/constants';
-import type { InputIssue, PropertyId, PropertyInputs, Scenario, ScenarioId, ScenarioKind, SimulationInput } from '../models/types';
+import type { InputIssue, LockedTerms, PropertyId, PropertyInputs, Scenario, ScenarioId, ScenarioKind, SimulationInput } from '../models/types';
 import { ComparisonBreakdown, type ComparisonSnapshot } from './ComparisonBreakdown';
 import { InputPanel, type InputPersistence } from './InputPanel';
 import { ScenarioEditor } from './ScenarioEditor';
@@ -80,6 +81,20 @@ export function CalculatorWorkspace({ input, onChange, snapshot, error, selected
     onChange({ ...input, properties: homes, scenarios: scenarios.map(s => s.id === next.id ? next : s) });
   }
 
+  function toggleLock(key: TermKey) {
+    if (input.lockedTerms?.[key] !== undefined) {
+      const remaining = { ...input.lockedTerms };
+      delete remaining[key];
+      onChange({ ...input, lockedTerms: Object.keys(remaining).length ? remaining : undefined });
+      return;
+    }
+    if (error || !selected?.enabled) return;
+    const source: LockedTerms = selected;
+    if (source[key] !== undefined) {
+      onChange({ ...input, lockedTerms: { ...input.lockedTerms, [key]: source[key] } });
+    }
+  }
+
   function move(by: -1 | 1) {
     const neighbor = included[visibleIndex + by];
     if (visibleIndex < 0 || !neighbor) return;
@@ -127,12 +142,13 @@ export function CalculatorWorkspace({ input, onChange, snapshot, error, selected
       <div className="min-w-0 space-y-4 lg:space-y-5">
         <ComparisonBreakdown input={input} snapshot={snapshot} selectedId={selected?.id} goTo={goTo}
           onEdit={id => goTo('scenario-editor-title', id)}
-          onToggle={toggleIncluded} onDelete={deleteScenario}
+          onUnlock={toggleLock} onToggle={toggleIncluded} onDelete={deleteScenario}
           onAdd={add} />
         {children}
       </div>
     </div>
     {selected && <ScenarioEditor key={selected.id} scenario={selected} name={displayNames(selected.enabled ? included : scenarios)[selected.id]}
+      locks={input.lockedTerms} onToggleLock={toggleLock} canLock={!error}
       properties={properties} index={visibleIndex} count={included.length}
       onChange={updateScenario} onClose={closeEditor} onMove={move} onDuplicate={() => add(selected.kind, selected)}
       onEditProperty={editProperty} onAddProperty={addProperty} />}

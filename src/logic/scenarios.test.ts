@@ -217,3 +217,73 @@ it('tracks every pair by ID even for identical labels, ties and duplicate kinds'
   expect(r.metrics.crossovers).toEqual(['other', 'copy'].map(loser => ({ year: 11 / 12, winner: 'lease', loser })));
   expect(r.metrics.comparison).toMatchObject({ kind: 'leader', leader: 'lease', runnersUp: ['other', 'copy'] });
 });
+
+it('matches explicitly edited terms for each kind without mutating saved conditions', () => {
+  const x = comparison();
+  x.user.maxHousingBudget = undefined;
+  const original = structuredClone(x);
+  const unlocked = runSimulation(x);
+  x.lockedTerms = {
+    mortgageRateNominal: 0.0712345, mortgageTermYears: 12, downPaymentPct: 0.3,
+    paymentType: 'linear', extraMonthlyPrincipal: 123.456,
+    rentInflationAnnual: 0.07123, investmentDiscipline: 0.25,
+  };
+  const saved = structuredClone(x);
+  const explicit = structuredClone(original);
+  explicit.scenarios = explicit.scenarios.map(s => {
+    if (s.kind === 'mortgage') return { ...s, mortgageRateNominal: 0.0712345,
+      mortgageTermYears: 12, downPaymentPct: 0.3, paymentType: 'linear',
+      extraMonthlyPrincipal: 123.456, investmentDiscipline: 0.25 };
+    if (s.kind === 'rent') return { ...s, rentInflationAnnual: 0.07123, investmentDiscipline: 0.25 };
+    return { ...s, investmentDiscipline: 0.25 };
+  });
+  expect(validateInput(x)).toBeUndefined();
+  const locked = runSimulation(x);
+  expect(locked).toEqual(runSimulation(explicit));
+  expect(locked.scenarios['bank-b']!.breakdown[13].rentPaid).toBeCloseTo(935);
+  expect(locked.scenarios.lease!.breakdown[13].rentPaid)
+    .toBeCloseTo(explicit.scenarios[2].kind === 'rent' ? explicit.scenarios[2].initialMonthlyRent * 1.07123 : NaN);
+  for (const series of Object.values(locked.scenarios)) expect(series!.breakdown[1].investmentDiscipline).toBe(0.25);
+  expect(x).toEqual(saved);
+  delete x.lockedTerms;
+  expect(x).toEqual(original);
+  expect(runSimulation(x)).toEqual(unlocked);
+  x.user.maxHousingBudget = locked.budgetBase;
+  expect(runSimulation({ ...x, lockedTerms: saved.lockedTerms }).scenarios).toEqual(locked.scenarios);
+});
+
+it('honors zero locks and validates the effective fields', () => {
+  const x = comparison();
+  x.lockedTerms = { mortgageRateNominal: 0, extraMonthlyPrincipal: 0,
+    rentInflationAnnual: 0, investmentDiscipline: 0 };
+  const loan = x.scenarios[0];
+  const lease = x.scenarios[2];
+  if (loan.kind !== 'mortgage' || lease.kind !== 'rent') throw Error('Comparison fixture required');
+  loan.mortgageRateNominal = NaN;
+  loan.extraMonthlyPrincipal = -1;
+  lease.rentInflationAnnual = NaN;
+  lease.investmentDiscipline = -1;
+  const saved = structuredClone(x);
+  expect(validateInput(x)).toBeUndefined();
+  const r = runSimulation(x);
+  expect(r.scenarios['bank-a']!.breakdown[1]).toMatchObject({ mortgageRate: 0, extraPrincipal: 0 });
+  expect(r.scenarios.lease!.breakdown[13].rentPaid).toBe(lease.initialMonthlyRent);
+  for (const series of Object.values(r.scenarios)) expect(series!.breakdown[1].investmentDiscipline).toBe(0);
+  expect(x).toEqual(saved);
+  delete x.lockedTerms;
+  expect(validateInput(x)?.scenarioId).toBe('bank-a');
+});
+
+it('reports an intro period longer than the locked term without shortening it', () => {
+  const x = comparison();
+  const loan = x.scenarios[0];
+  if (loan.kind !== 'mortgage') throw Error('Mortgage fixture required');
+  loan.introductoryRate = 0.02;
+  loan.introductoryTermYears = 10;
+  x.lockedTerms = { mortgageTermYears: 5 };
+  const saved = structuredClone(x);
+  expect(validateInput(x)).toMatchObject({ scenarioId: 'bank-a', field: 'scenario-bank-a-introductoryTermYears' });
+  expect(x).toEqual(saved);
+  delete x.lockedTerms;
+  expect(validateInput(x)).toBeUndefined();
+});

@@ -134,6 +134,7 @@ function deleteScenario(name: string) {
   removeFromComparison(name);
   click(byText('summary', 'Add scenario'));
   click(byLabel(`Delete ${name} permanently`));
+  click(byText('button', 'Delete scenario'));
 }
 
 function copyProperty() {
@@ -888,4 +889,100 @@ it('renders a genuine zero ahead of negative equity without adding a cash compet
   expect(container.textContent).not.toMatch(/ahead of Cash|is ahead by/);
   const netWorth = byText('th', 'Net Worth').closest('tr')!;
   expect(netWorth.cells[2].textContent).toMatch(/^0\s*zł/);
+});
+
+it('locks selected mortgage terms across offers, shows them in details and restores individual values', async () => {
+  openScenario('Mortgage');
+  edit('Term', '17');
+  click(byLabel('Lock Term for all mortgages'));
+  expect(field('Term').readOnly).toBe(true);
+  addScenario('Mortgage');
+  expect(field('Term').value).toBe('17');
+  expect(field('Term').readOnly).toBe(true);
+  expect(field('Interest Rate').readOnly).toBe(false);
+  edit('Interest Rate', '4.5');
+  edit('Down Payment', '30');
+  click(byLabel('Lock Down Payment for all mortgages'));
+  closeScenario();
+  settle();
+  const header = (name: string) => byLabel(`Edit ${name}`).closest('th')!.textContent;
+  expect(header('Mortgage')).toContain('6% · 17 years · 30% down');
+  expect(header('Mortgage 2')).toContain('4.5% · 17 years · 30% down');
+  await clickAndLoadDetails(byLabel('Breakdown for Mortgage 2'));
+  expect(document.querySelector('dialog')?.textContent).toContain('annuity · 17 years');
+  click(byLabel('Close scenario details'));
+  deleteScenario('Mortgage');
+  expect(header('Mortgage 2')).toContain('17 years');
+  click(byLabel('Unlock Term for all mortgages'));
+  expect(header('Mortgage 2')).toContain('4.5% · 25 years · 30% down');
+  openScenario('Mortgage 2');
+  expect(field('Term').readOnly).toBe(false);
+  expect(field('Down Payment').readOnly).toBe(true);
+});
+
+it('limits rent growth to leases, shares discipline across kinds and rejects incomplete locks', () => {
+  openScenario('Rent');
+  edit('Rent Growth', '');
+  expect(byLabel('Lock Rent Growth for all rentals')).toHaveProperty('disabled', true);
+  edit('Rent Growth', '0');
+  click(byLabel('Lock Rent Growth for all rentals'));
+  openAdvanced();
+  edit('Investment Discipline', '40');
+  click(byLabel('Lock Investment Discipline for all scenarios'));
+  openScenario('Cash');
+  openAdvanced();
+  expect(field('Investment Discipline').value).toBe('40');
+  expect(field('Investment Discipline').readOnly).toBe(true);
+  expect(field('Cash Discount').readOnly).toBe(false);
+  click(scenarioEditor()!.querySelector('[aria-label="Unlock Investment Discipline for all scenarios"]')!);
+  expect(field('Investment Discipline').value).toBe('100');
+  addScenario('Rent');
+  expect(field('Rent Growth').value).toBe('0');
+  expect(field('Rent Growth').readOnly).toBe(true);
+  expect(field('Rent').readOnly).toBe(false);
+});
+
+it('reopens rename for an empty name and allows cancelling permanent deletion', () => {
+  openScenario('Mortgage');
+  scenarioAction('Rename');
+  edit('Scenario name', '');
+  closeScenario();
+  click(byText('button', 'Go to field'));
+  expect(document.activeElement).toBe(field('Scenario name'));
+  edit('Scenario name', 'Bank');
+  closeScenario();
+  removeFromComparison('Bank');
+  click(byText('summary', 'Add scenario'));
+  click(byLabel('Delete Bank permanently'));
+  click(byText('button', 'Cancel'));
+  click(byText('summary', 'Add scenario'));
+  click(byText('button', 'Bank'));
+  expect(headers()).toContain('Bank');
+});
+
+it('never rounds housing burden into a different risk band', () => {
+  openScenario('Rent');
+  for (const [rent, text] of [
+    ['2989', '<30% · safe'], ['2990', '30.0% · moderate'],
+    ['3989', '<40% · moderate'], ['3990', '40.0% · risky'],
+  ]) {
+    edit('Rent', rent); // Income 10,000 and insurance 10 per month.
+    settle();
+    expect(byLabel('Comparison table').textContent).toContain(text);
+  }
+});
+
+it('flags a conflicting introductory period and allows unlocking immediately', () => {
+  openScenario('Mortgage');
+  openAdvanced();
+  edit('Intro Period', '6');
+  edit('Intro Rate', '2');
+  addScenario('Mortgage');
+  edit('Term', '5');
+  click(byLabel('Lock Term for all mortgages'));
+  expect(scenarioEditor()!.querySelector('footer')!.textContent).toMatch(/Mortgage: Enter Intro Period/);
+  click(scenarioEditor()!.querySelector('[aria-label="Unlock Term for all mortgages"]')!);
+  expect(scenarioEditor()!.querySelector('footer')!.textContent).toContain('Changes apply');
+  openScenario('Mortgage');
+  expect(field('Intro Period').value).toBe('6');
 });

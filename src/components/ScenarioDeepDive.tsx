@@ -1,3 +1,4 @@
+import { effectiveScenario } from '../logic/lockedTerms';
 import { useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import { XAxis, YAxis, CartesianGrid, ResponsiveContainer, ComposedChart, Bar, Line, ReferenceLine, Cell, Tooltip } from 'recharts';
@@ -99,7 +100,8 @@ export function ScenarioDeepDive({ onClose, result, input, initialScenario }: Sc
   const names = displayNames(result.scenarioList);
   const available = result.scenarioList.map(s => s.id).filter(id => result.scenarios[id]);
   const id = selected;
-  const scenario = input.scenarios.find(s => s.id === id);
+  const offer = input.scenarios.find(s => s.id === id);
+  const scenario = offer && effectiveScenario(offer, input.lockedTerms);
   const s = result.scenarios[id];
   const periods = useMemo(() => aggregatePeriodSnapshots(s, result.horizonMonths, granularity, mode),
     [s, result.horizonMonths, granularity, mode]);

@@ -4,6 +4,7 @@ import { useFieldIssue } from './fieldIssue';
 
 interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   label: string;
+  labelAction?: React.ReactNode;
   suffix?: string;
   helpText?: string;
   tooltip?: string;
@@ -13,24 +14,26 @@ interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
 interface FieldProps {
   id?: string;
   label: string;
+  labelAction?: React.ReactNode;
   tooltip?: string;
   className?: string;
   children: React.ReactNode;
   note?: React.ReactNode;
 }
 
-export function Field({ id, label, tooltip, className = '', children, note }: FieldProps) {
+export function Field({ id, label, labelAction, tooltip, className = '', children, note }: FieldProps) {
   return <div className={`form-field ${className}`}>
     <div className="field-label flex items-start [overflow-wrap:anywhere]">
       {id ? <label htmlFor={id}>{label}</label> : <span>{label}</span>}
       {tooltip && <HelpTooltip label={label} content={tooltip} />}
+      {labelAction}
     </div>
     {children}
     {note && <div className="space-y-1">{note}</div>}
   </div>;
 }
 
-export const Input: React.FC<InputProps> = ({ label, suffix, helpText, tooltip, indicator, className = '', value, ...props }) => {
+export const Input: React.FC<InputProps> = ({ label, labelAction, suffix, helpText, tooltip, indicator, className = '', value, ...props }) => {
   const generated = React.useId();
   const id = props.id ?? generated;
   const issue = useFieldIssue(id);
@@ -42,10 +45,10 @@ export const Input: React.FC<InputProps> = ({ label, suffix, helpText, tooltip, 
     risky: 'border-red-500 ring-red-500',
   };
 
-  const borderClass = issue || empty ? 'field-invalid' : indicator ? indicatorColors[indicator] : '';
+  const borderClass = props.readOnly ? 'bg-accent-soft text-accent' : issue || empty ? 'field-invalid' : indicator ? indicatorColors[indicator] : '';
 
   return (
-    <Field id={id} label={label} tooltip={tooltip} className={className} note={(issue || helpText) && <>
+    <Field id={id} label={label} labelAction={labelAction} tooltip={tooltip} className={className} note={(issue || helpText) && <>
       {issue && <p id={`${id}-error`} role="alert" className="text-xs leading-4 text-danger [overflow-wrap:anywhere]">{issue}</p>}
       {helpText && <p id={`${id}-help`} className="text-xs text-muted">{helpText}</p>}
     </>}>

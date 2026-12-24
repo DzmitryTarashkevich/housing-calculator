@@ -54,7 +54,7 @@ export function HelpTooltip({ label, content }: HelpTooltipProps) {
         onPointerEnter={e => { if (e.pointerType === 'mouse') show(e.currentTarget); }}
         onPointerLeave={e => { if (e.relatedTarget !== document.getElementById(id)) hideIfNotFocused(); }}
         onClick={e => { e.currentTarget.focus(); show(e.currentTarget); }}
-        onKeyDown={e => { if (e.key === 'Escape') setPosition(undefined); }}
+        onKeyDown={e => { if (e.key === 'Escape' && position) { e.preventDefault(); setPosition(undefined); } }}
       >
         <HelpCircle className="w-4 h-4" />
       </button>

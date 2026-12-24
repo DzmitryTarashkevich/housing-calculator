@@ -5,11 +5,13 @@ import { CalculatorWorkspace } from './components/CalculatorWorkspace';
 import { Charts } from './components/Charts';
 import { DetailedTable } from './components/DetailedTable';
 import { runSimulation, validateInput } from './logic/engine';
+import { restoreHiddenNumbers } from './config/draft';
 import { POLAND_DEFAULTS } from './config/defaults';
 import type { ScenarioId, SimulationInput } from './models/types';
 import {
   BLOCKED_STATUS,
   INPUT_STORAGE_KEY,
+  REMEMBER_STORAGE_KEY,
   NEWER_VERSION_STATUS,
   OPTED_OUT_STATUS,
   PREFERENCE_FAILED_STATUS,
@@ -29,6 +31,7 @@ import {
 
 interface UndoSnapshot {
   input: SimulationInput;
+  lastNumbers: SimulationInput;
   raw: string | null;
   preserve: boolean;
   dirty: boolean;
@@ -69,6 +72,7 @@ function App({ initialInput = POLAND_DEFAULTS }: { initialInput?: SimulationInpu
   const dirty = useRef(false);
   const preserve = useRef(boot.preserve);
   const undo = useRef<UndoSnapshot | null>(null);
+  const lastNumbers = useRef(boot.input);
   const [input, setInput] = useState(boot.input);
   const [remember, setRemember] = useState(boot.remember);
   const [saved, setSaved] = useState(boot.saved);
@@ -81,20 +85,46 @@ function App({ initialInput = POLAND_DEFAULTS }: { initialInput?: SimulationInpu
   const pending = debouncedInput !== input;
   const [timeUnit, setTimeUnit] = useState<'year' | 'month'>('year');
 
-  useEffect(() => () => queue.current.cancel(), []);
+  function stopRemembering(status: string) {
+    queue.current.cancel();
+    setRemember(false);
+    setSaved(false);
+    preserve.current = false;
+    if (undo.current) {
+      undo.current.raw = null;
+      undo.current.preserve = false;
+      undo.current.notice = status;
+    }
+    setNotice(status);
+  }
+
+  useEffect(() => {
+    const pendingWrites = queue.current;
+    function storageChanged(event: StorageEvent) {
+      if (event.key === REMEMBER_STORAGE_KEY && event.newValue === '0') stopRemembering(OPTED_OUT_STATUS);
+    }
+    window.addEventListener('storage', storageChanged);
+    return () => {
+      window.removeEventListener('storage', storageChanged);
+      pendingWrites.cancel();
+    };
+  }, []);
 
   useEffect(() => {
     const store = storeRef.current;
     if (!store || !remember || hold || preserve.current || error) return;
     const snapshot = input;
     queue.current.schedule(() => {
-      const result = writeInput(store, snapshot);
+      // A storage event can arrive after this queued callback.
+      const preference = readRemember(store);
+      if (preference === false) return stopRemembering(OPTED_OUT_STATUS);
+      const result = preference === true ? writeInput(store, snapshot) : preference;
       if (result === true) {
         setSaved(true);
         setNotice(undefined);
-      } else if (result !== 'invalid') {
+      } else {
         setSaved(false);
-        setNotice(failureStatus(result));
+        setNotice(result === 'invalid' ? 'Incomplete settings could not be saved.' : failureStatus(result));
       }
     });
   }, [input, remember, hold, error]);
@@ -115,7 +145,10 @@ function App({ initialInput = POLAND_DEFAULTS }: { initialInput?: SimulationInpu
     }
     undo.current = null;
     setResetStep('idle');
-    setInput(next);
+    // Keep per-field fallbacks even if a different field is still incomplete.
+    const incomplete = validateInput(next);
+    lastNumbers.current = incomplete || error ? restoreHiddenNumbers(next, lastNumbers.current) : next;
+    setInput(incomplete ? next : lastNumbers.current);
   }
 
   function onRemember(next: boolean) {
@@ -134,10 +167,7 @@ function App({ initialInput = POLAND_DEFAULTS }: { initialInput?: SimulationInpu
         return;
       }
       const removed = removeInput(store);
-      setRemember(false);
-      setSaved(false);
-      preserve.current = false;
-      setNotice(removed === true ? OPTED_OUT_STATUS : REMOVE_FAILED_STATUS);
+      stopRemembering(removed === true ? OPTED_OUT_STATUS : REMOVE_FAILED_STATUS);
       return;
     }
     const preference = writeRemember(store, true);
@@ -168,13 +198,14 @@ function App({ initialInput = POLAND_DEFAULTS }: { initialInput?: SimulationInpu
         return;
       }
     }
-    undo.current = { input, raw, preserve: preserve.current, dirty: dirty.current, notice };
+    undo.current = { input, lastNumbers: lastNumbers.current, raw, preserve: preserve.current, dirty: dirty.current, notice };
     dirty.current = false;
     preserve.current = false;
     setHold(true);
     setSaved(false);
     setNotice(store ? undefined : BLOCKED_STATUS);
-    setInput(structuredClone(POLAND_DEFAULTS));
+    lastNumbers.current = structuredClone(POLAND_DEFAULTS);
+    setInput(lastNumbers.current);
     setSelectedId(undefined);
     setResetStep('undo');
   }
@@ -186,33 +217,34 @@ function App({ initialInput = POLAND_DEFAULTS }: { initialInput?: SimulationInpu
     setResetStep('idle');
     preserve.current = snapshot.preserve;
     dirty.current = snapshot.dirty;
+    lastNumbers.current = snapshot.lastNumbers;
     setInput(snapshot.input);
     setNotice(snapshot.notice);
     const store = storeRef.current;
-    if (snapshot.preserve && store && snapshot.raw != null) {
+    if (remember && store) {
+      const preference = readRemember(store);
+      if (preference === false) return stopRemembering(OPTED_OUT_STATUS);
       try {
-        store.setItem(INPUT_STORAGE_KEY, snapshot.raw);
-        setHold(true);
-        setSaved(false);
+        if (preference !== true) throw new Error('Storage unavailable');
+        if (store.getItem(INPUT_STORAGE_KEY) !== null) {
+          preserve.current = true;
+          setHold(true);
+          setSaved(false);
+          setNotice('Another tab saved new numbers. This draft is in memory only. Reload to see the saved numbers.');
+          return;
+        }
+        if (snapshot.raw != null && (snapshot.preserve || !snapshot.dirty || validateInput(snapshot.input))) {
+          store.setItem(INPUT_STORAGE_KEY, snapshot.raw);
+          setHold(true);
+          setSaved(!snapshot.preserve);
+          return;
+        }
       } catch {
         setHold(true);
         setSaved(false);
         setNotice(BLOCKED_STATUS);
+        return;
       }
-      return;
-    }
-    if (!snapshot.dirty && snapshot.raw != null && remember && store) {
-      try {
-        store.setItem(INPUT_STORAGE_KEY, snapshot.raw);
-        setHold(true);
-        setSaved(true);
-        setNotice(undefined);
-      } catch {
-        setHold(true);
-        setSaved(false);
-        setNotice(BLOCKED_STATUS);
-      }
-      return;
     }
     setHold(!snapshot.dirty);
     setSaved(false);
@@ -234,8 +266,9 @@ function App({ initialInput = POLAND_DEFAULTS }: { initialInput?: SimulationInpu
           selectedId={selectedId} onSelect={setSelectedId}
           persistence={{
             remember,
-            status: notice ?? (saved && remember ? SAVED_STATUS : undefined),
-            saved: saved && remember && !notice,
+            status: notice ?? (remember && error ? 'Draft not saved. Fix the highlighted field.'
+              : saved && remember ? SAVED_STATUS : undefined),
+            saved: saved && remember && !notice && !error,
             resetStep,
             onRemember,
             onResetRequest: () => setResetStep('confirm'),
@@ -254,6 +287,7 @@ function App({ initialInput = POLAND_DEFAULTS }: { initialInput?: SimulationInpu
                   </button>)}
               </div>
             </div>
+            {error && <p className="text-sm text-caution">Previous results. Fix the highlighted field to update the timeline.</p>}
             {result.historyLength > 1 && <Charts result={result} timeUnit={timeUnit} />}
             <DetailedTable result={result} timeUnit={timeUnit} exportDisabled={pending} />
           </section>}

@@ -228,3 +228,20 @@ it('keeps two stores independent', () => {
   expect(writeInput(first, sample())).toBe(true);
   expect(loadInput(second)).toEqual({ kind: 'empty' });
 });
+
+it('opens v1 without rewriting it, then round-trips locks separately from the original values', () => {
+  const input = sample();
+  const raw = JSON.stringify({ version: 1, input });
+  const store = memoryStore({ [INPUT_STORAGE_KEY]: raw });
+  expect(ready(loadInput(store)).input).toEqual(input);
+  expect(store.getItem(INPUT_STORAGE_KEY)).toBe(raw);
+  input.lockedTerms = { mortgageRateNominal: 0, investmentDiscipline: 0.6, paymentType: 'linear' };
+  expect(writeInput(store, input)).toBe(true);
+  expect(ready(loadInput(store)).input).toEqual(input);
+  for (const lockedTerms of [{ propertyId: 'p2' }, { rentInflationAnnual: -2 }, { paymentType: 'other' }, null, []]) {
+    const bad = JSON.stringify({ version: INPUT_SCHEMA_VERSION, input: { ...input, lockedTerms } });
+    store.setItem(INPUT_STORAGE_KEY, bad);
+    expect(preserved(loadInput(store)).reason).toBe('unreadable');
+    expect(store.getItem(INPUT_STORAGE_KEY)).toBe(bad);
+  }
+});

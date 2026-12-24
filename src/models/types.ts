@@ -89,7 +89,12 @@ export interface MaintenanceCurveConfig {
   points: { ageYears: number; annualRate: number }[];
 }
 
+export type LockedTerms = Partial<Pick<MortgageInputs,
+  'mortgageRateNominal' | 'mortgageTermYears' | 'downPaymentPct' | 'paymentType' | 'extraMonthlyPrincipal'>
+  & Pick<RentInputs, 'rentInflationAnnual'> & { investmentDiscipline: number }>;
+
 export interface SimulationInput {
+  lockedTerms?: LockedTerms;
   user: UserProfile;
   properties: PropertyInputs[];
   scenarios: Scenario[];
@@ -100,7 +105,7 @@ export interface SimulationInput {
 }
 
 /** Schema inside the browser envelope. The storage key itself stays stable across app versions. */
-export const INPUT_SCHEMA_VERSION = 1;
+export const INPUT_SCHEMA_VERSION = 2;
 
 export interface StoredInputEnvelope {
   version: number;

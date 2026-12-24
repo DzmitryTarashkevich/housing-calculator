@@ -1,6 +1,13 @@
-import type { PeriodItem, ScenarioKind } from '../models/types';
+import type { LockedTerms, PeriodItem, ScenarioKind } from '../models/types';
 
 export const SCENARIO_LABELS: Record<ScenarioKind, string> = { mortgage: 'Mortgage', rent: 'Rent', cash: 'Cash' };
+
+export const TERM_LABELS: Record<keyof LockedTerms, string> = {
+  mortgageRateNominal: 'Interest Rate', mortgageTermYears: 'Term',
+  downPaymentPct: 'Down Payment', paymentType: 'Payment Type',
+  extraMonthlyPrincipal: 'Extra Payment', rentInflationAnnual: 'Rent Growth',
+  investmentDiscipline: 'Investment Discipline',
+};
 
 const palette = ['#2563eb', '#16a34a', '#d97706', '#9333ea', '#e11d48', '#0891b2', '#65a30d', '#ea580c'];
 

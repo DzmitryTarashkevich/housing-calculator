@@ -1,3 +1,4 @@
+import { effectiveScenario, validLocks } from './lockedTerms';
 import type {
   SimulationInput,
   SimulationResult,
@@ -30,6 +31,9 @@ export function applicableSettings({ scenarios, properties }: SimulationInput) {
 
 export function validateInput(input: SimulationInput): InputIssue | undefined {
   const { user, scenarios, properties, macro, tax, temporaryRent } = input;
+  if (input.lockedTerms !== undefined && !validLocks(input.lockedTerms)) {
+    return { field: 'add-scenario', message: 'Invalid locked settings.' };
+  }
   const validIds = (items: { id: string }[]) => new Set(items.map(x => x.id)).size === items.length
     && items.every(({ id }) => /^[a-zA-Z0-9_-]+$/.test(id) && !(id in Object.prototype));
   if (!scenarios.length || !validIds(scenarios) || !validIds(properties)) {
@@ -100,8 +104,9 @@ export function validateInput(input: SimulationInput): InputIssue | undefined {
     amount('initialMonthlyRent', 'Temporary Rent', temporaryRent.initialMonthlyRent);
     percent('rentInflationAnnual', 'Rent Growth', temporaryRent.rentInflationAnnual, -100);
   }
-  for (const s of scenarios) {
-    if (!s.enabled) continue;
+  for (const raw of scenarios) {
+    if (!raw.enabled) continue;
+    const s = effectiveScenario(raw, input.lockedTerms);
     scenarioId = s.id;
     scope = `scenario-${s.id}`;
     section = `${s.name || 'Scenario'}: `;
@@ -389,7 +394,8 @@ export function runSimulation(input: SimulationInput): SimulationResult {
   const availability: SimulationResult['availability'] = {};
   const funded: ReturnType<typeof prepare>[] = [];
   let automaticBudget = 0;
-  for (const scenario of input.scenarios) {
+  for (const raw of input.scenarios) {
+    const scenario = effectiveScenario(raw, input.lockedTerms);
     const { id } = scenario;
     if (!scenario.enabled) {
       availability[id] = { status: 'disabled' };
