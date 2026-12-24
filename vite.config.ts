@@ -1,7 +1,10 @@
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
 const privateProfile = /\/poland\.ts(?:$|[?#])/i
+// Only the project build output is denied; a broad **/dist/** also blocks Vite's own client in node_modules.
+const projectDist = `${fileURLToPath(new URL('.', import.meta.url)).replaceAll('\\', '/')}dist/**`
 
 // Dev and preview stay at /. Production uses relative URLs unless PAGES_BASE or --base is set.
 function productionBase(): string {
@@ -27,7 +30,7 @@ export default defineConfig(({ command }) => ({
     },
   }],
   server: {
-    fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/poland.ts', '**/dist/**'] },
+    fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/poland.ts', projectDist] },
     watch: { ignored: ['**/src/config/poland.ts'] },
   },
   build: {

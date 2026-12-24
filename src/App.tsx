@@ -1,14 +1,12 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
 import licenseUrl from '../LICENSE?url&no-inline';
 import { Hero } from './components/Hero';
-import { InputPanel } from './components/InputPanel';
-import { ComparisonBreakdown } from './components/ComparisonBreakdown';
+import { CalculatorWorkspace } from './components/CalculatorWorkspace';
 import { Charts } from './components/Charts';
 import { DetailedTable } from './components/DetailedTable';
-import { ThemeToggle } from './components/ui/ThemeToggle';
 import { runSimulation, validateInput } from './logic/engine';
 import { POLAND_DEFAULTS } from './config/defaults';
-import type { SimulationInput } from './models/types';
+import type { ScenarioId, SimulationInput } from './models/types';
 import {
   BLOCKED_STATUS,
   INPUT_STORAGE_KEY,
@@ -77,6 +75,7 @@ function App({ initialInput = POLAND_DEFAULTS }: { initialInput?: SimulationInpu
   const [notice, setNotice] = useState(boot.notice);
   const [hold, setHold] = useState(boot.hold);
   const [resetStep, setResetStep] = useState<'idle' | 'confirm' | 'undo'>('idle');
+  const [selectedId, setSelectedId] = useState<ScenarioId>();
   const error = validateInput(input);
   const [debouncedInput, setDebouncedInput] = useState<SimulationInput | null>(error ? null : input);
   const pending = debouncedInput !== input;
@@ -176,6 +175,7 @@ function App({ initialInput = POLAND_DEFAULTS }: { initialInput?: SimulationInpu
     setSaved(false);
     setNotice(store ? undefined : BLOCKED_STATUS);
     setInput(structuredClone(POLAND_DEFAULTS));
+    setSelectedId(undefined);
     setResetStep('undo');
   }
 
@@ -218,84 +218,48 @@ function App({ initialInput = POLAND_DEFAULTS }: { initialInput?: SimulationInpu
     setSaved(false);
   }
 
-  const result = useMemo(() => debouncedInput && runSimulation(debouncedInput), [debouncedInput]);
+  const calculated = useMemo(() => debouncedInput && runSimulation(debouncedInput), [debouncedInput]);
+  const included = input.scenarios.filter(s => s.enabled);
+  const result = calculated && included.length === calculated.scenarioList.length
+    && included.every(s => calculated.availability[s.id]?.status && calculated.availability[s.id].status !== 'disabled')
+    ? calculated : undefined;
 
   return (
-    <div className="min-h-screen bg-gray-100 dark:bg-black text-gray-900 dark:text-gray-100 font-sans">
-      <ThemeToggle />
-      
-      {/* Hero Section */}
-      {result && <Hero result={result} />}
+    <div className="min-h-screen bg-canvas font-sans text-ink">
+      <Hero result={pending ? undefined : result ?? undefined} />
 
-      {/* Main Calculator */}
-      <main id="calculator" className="max-w-7xl mx-auto px-4 py-6 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* Left Panel: Inputs */}
-          <div className="min-w-0 lg:col-span-4 lg:h-[calc(100vh-8rem)] lg:sticky lg:top-24">
-            <InputPanel
-              input={input}
-              onChange={updateInput}
-              error={error}
-              result={pending ? undefined : result ?? undefined}
-              persistence={{
-                remember,
-                status: notice ?? (saved && remember ? SAVED_STATUS : undefined),
-                saved: saved && remember && !notice,
-                resetStep,
-                onRemember,
-                onResetRequest: () => setResetStep('confirm'),
-                onResetConfirm: confirmReset,
-                onResetCancel: () => setResetStep(undo.current ? 'undo' : 'idle'),
-                onUndo: undoReset,
-              }}
-            />
-          </div>
-
-          {/* Right Panel: Results */}
-          {result && debouncedInput && <div className="min-w-0 lg:col-span-8 space-y-6">
-            {pending && (
-              <p role="status" className="rounded-lg bg-amber-100 p-3 text-sm text-amber-900">
-                Previous results — {error ? 'correct the input to recalculate.' : 'updating…'}
-              </p>
-            )}
-            {/* Summary Cards with Breakdown */}
-            <ComparisonBreakdown result={result} input={debouncedInput} horizonYears={debouncedInput.horizonYears} />
-            
-            {/* Timeline Analysis */}
-            {result.historyLength > 0 && <div className="bg-white dark:bg-gray-800 p-6 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 space-y-8">
-              <div className="flex justify-between items-center">
-                <h3 className="text-xl font-semibold text-gray-900 dark:text-white">Timeline Analysis</h3>
-                <div className="flex items-center gap-2 bg-gray-100 dark:bg-gray-900 rounded-lg p-1">
-                  <button
-                    onClick={() => setTimeUnit('year')}
-                    className={`px-3 py-1.5 text-sm font-medium rounded transition-colors ${
-                      timeUnit === 'year'
-                        ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow'
-                        : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
-                    }`}
-                  >
-                    Years
-                  </button>
-                  <button
-                    onClick={() => setTimeUnit('month')}
-                    className={`px-3 py-1.5 text-sm font-medium rounded transition-colors ${
-                      timeUnit === 'month'
-                        ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow'
-                        : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
-                    }`}
-                  >
-                    Months
-                  </button>
-                </div>
+      <main id="calculator" className="mx-auto max-w-[86rem] px-4 py-4 sm:px-6 lg:py-5">
+        <CalculatorWorkspace input={input} onChange={updateInput} error={error}
+          snapshot={result && debouncedInput ? { result, input: debouncedInput } : undefined}
+          selectedId={selectedId} onSelect={setSelectedId}
+          persistence={{
+            remember,
+            status: notice ?? (saved && remember ? SAVED_STATUS : undefined),
+            saved: saved && remember && !notice,
+            resetStep,
+            onRemember,
+            onResetRequest: () => setResetStep('confirm'),
+            onResetConfirm: confirmReset,
+            onResetCancel: () => setResetStep(undo.current ? 'undo' : 'idle'),
+            onUndo: undoReset,
+          }}>
+          {result && result.historyLength > 0 && <section aria-labelledby="timeline-title" className="work-panel space-y-5 p-4 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 id="timeline-title" className="text-base font-semibold">Timeline Analysis</h2>
+              <div className="flex items-center gap-1 rounded-lg bg-soft p-1">
+                {(['year', 'month'] as const).map(unit =>
+                  <button key={unit} onClick={() => setTimeUnit(unit)} aria-pressed={timeUnit === unit}
+                    className="control control-quiet aria-pressed:bg-panel aria-pressed:text-ink aria-pressed:shadow-xs">
+                    {unit === 'year' ? 'Years' : 'Months'}
+                  </button>)}
               </div>
-              
-              {result.historyLength > 1 && <Charts result={result} timeUnit={timeUnit} />}
-              <DetailedTable result={result} timeUnit={timeUnit} exportDisabled={pending} />
-            </div>}
-          </div>}
-        </div>
+            </div>
+            {result.historyLength > 1 && <Charts result={result} timeUnit={timeUnit} />}
+            <DetailedTable result={result} timeUnit={timeUnit} exportDisabled={pending} />
+          </section>}
+        </CalculatorWorkspace>
       </main>
-      <footer className="mx-auto max-w-7xl px-4 pb-6 text-sm text-gray-600 dark:text-gray-300 sm:px-6 lg:px-8">
+      <footer className="mx-auto max-w-[86rem] px-4 pb-6 text-sm text-muted sm:px-6">
         <p>© 2025–2026 Housing Calculator contributors. Provided without warranty.</p>
         <div className="flex flex-wrap gap-x-4 gap-y-1">
           <a className="underline" href={licenseUrl}>GNU GPL v3</a>

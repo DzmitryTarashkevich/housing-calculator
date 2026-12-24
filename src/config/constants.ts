@@ -1,4 +1,6 @@
-import type { PeriodItem } from '../models/types';
+import type { PeriodItem, ScenarioKind } from '../models/types';
+
+export const SCENARIO_LABELS: Record<ScenarioKind, string> = { mortgage: 'Mortgage', rent: 'Rent', cash: 'Cash' };
 
 const palette = ['#2563eb', '#16a34a', '#d97706', '#9333ea', '#e11d48', '#0891b2', '#65a30d', '#ea580c'];
 

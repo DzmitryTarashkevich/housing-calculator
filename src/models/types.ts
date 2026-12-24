@@ -16,6 +16,7 @@ export type Scenario = ScenarioInfo & { enabled: boolean; investmentDiscipline: 
 export interface InputIssue {
   field: string;
   message: string;
+  scenarioId?: ScenarioId;
 }
 
 export interface UserProfile {
@@ -215,7 +216,7 @@ export interface SimulationResult {
   budgetBase: number;
   incomeLimited: boolean;
   effectiveInvestmentRate: number;
-  scenarioList: ScenarioInfo[];
+  scenarioList: ScenarioInfo[]; // Included scenarios in input order, even if they could not start.
   scenarios: Partial<Record<ScenarioId, ScenarioTimeSeries>>;
   metrics: FinalMetrics;
 }

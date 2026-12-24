@@ -37,15 +37,16 @@ export function validateInput(input: SimulationInput): InputIssue | undefined {
   }
   for (const s of scenarios) {
     if (s.kind !== 'rent' && !properties.some(p => p.id === s.propertyId)) {
-      return { field: `scenario-${s.id}-propertyId`, message: `${s.name}: select an existing property.` };
+      return { scenarioId: s.id, field: `scenario-${s.id}-propertyId`, message: `${s.name}: select an existing property.` };
     }
   }
   const { used, hasBuyers, hasMortgage, hasDelay } = applicableSettings(input);
   let issue: InputIssue | undefined;
   let scope = 'common';
   let section = '';
+  let scenarioId: ScenarioId | undefined;
   const fail = (key: string, message: string) => {
-    issue ??= { field: `${scope}-${key}`, message: section + message };
+    issue ??= { field: `${scope}-${key}`, message: section + message, scenarioId };
   };
   const maxAmount = Number.MAX_SAFE_INTEGER;
   const amount = (key: string, label: string, value: number, min = 0, max = maxAmount, whole = false) => {
@@ -101,6 +102,7 @@ export function validateInput(input: SimulationInput): InputIssue | undefined {
   }
   for (const s of scenarios) {
     if (!s.enabled) continue;
+    scenarioId = s.id;
     scope = `scenario-${s.id}`;
     section = `${s.name || 'Scenario'}: `;
     if (!s.name.trim()) fail('name', 'Enter a scenario name.');
@@ -380,7 +382,7 @@ export function runSimulation(input: SimulationInput): SimulationResult {
   const { user, macro, tax, temporaryRent } = input;
   const N = input.horizonYears * 12;
   const effectiveInvestmentRate = macro.investmentReturnAnnualPreTax * (1 - tax.taxRateInvestments) - macro.taxDragTurnoverPct;
-  const scenarioList = input.scenarios.map(({ id, kind, name }) => ({ id, kind, name }));
+  const scenarioList: SimulationResult['scenarioList'] = [];
   const properties = new Map(input.properties.map(p => [p.id, p]));
   const scenarios: SimulationResult['scenarios'] = {};
   const housingBurden: SimulationResult['housingBurden'] = {};
@@ -393,6 +395,7 @@ export function runSimulation(input: SimulationInput): SimulationResult {
       availability[id] = { status: 'disabled' };
       continue;
     }
+    scenarioList.push({ id, kind: scenario.kind, name: scenario.name });
     const property = scenario.kind === 'rent' ? undefined : properties.get(scenario.propertyId);
     const start = prepare(scenario, property, input);
     const { b, balance, deposit, required } = start;

@@ -9,6 +9,7 @@ import {
 /** Stable across app versions. The schema version lives inside the envelope. */
 export const INPUT_STORAGE_KEY = 'housing-calculator.input';
 export const REMEMBER_STORAGE_KEY = 'housing-calculator.remember';
+export const THEME_STORAGE_KEY = 'housing-calculator.theme';
 
 export const SAVED_STATUS = 'Saved in this browser';
 export const OPTED_OUT_STATUS = 'Not saved on this device';

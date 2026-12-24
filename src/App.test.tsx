@@ -4,7 +4,6 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import App from './App';
 import * as engine from './logic/engine';
 import { createTestInput } from './logic/testInput';
-import { ComparisonBreakdown } from './components/ComparisonBreakdown';
 import { Hero } from './components/Hero';
 import { ScenarioDeepDive } from './components/ScenarioDeepDive';
 import { formatMoney } from './utils/helpers';
@@ -49,7 +48,7 @@ afterEach(() => {
 });
 
 function field(label: string) {
-  const element = [...container.querySelectorAll('label')].find(el => el.textContent === label);
+  const element = [...document.querySelectorAll('label')].find(el => el.textContent === label);
   const input = element?.control;
   if (!(input instanceof HTMLInputElement)) throw new Error(`Missing input: ${label}`);
   return input;
@@ -73,12 +72,78 @@ async function clickAndLoadDetails(element: Element) {
 }
 
 function resetDemo() {
+  closeScenario();
   click(byText('button', 'Reset'));
   click(byText('button', 'Reset demo data'));
 }
 
 function byText(tag: string, text: string) {
   return [...document.querySelectorAll(tag)].find(el => el.textContent?.trim() === text)!;
+}
+
+function byLabel(label: string) {
+  return [...document.querySelectorAll('[aria-label]')].find(el => el.getAttribute('aria-label') === label)!;
+}
+
+function headers() {
+  return [...container.querySelectorAll('table[aria-label="Scenario comparison"] thead th[aria-label]')]
+    .map(el => el.getAttribute('aria-label'));
+}
+
+function openScenario(name: string) {
+  const trigger = byLabel(`Edit ${name}`);
+  if (trigger.getAttribute('aria-expanded') === 'true') return;
+  closeScenario();
+  click(trigger);
+}
+
+function scenarioEditor() {
+  return document.getElementById('scenario-editor');
+}
+
+function closeScenario() {
+  if (scenarioEditor()) click(byText('button', 'Done'));
+}
+
+function openAdvanced() {
+  const summary = byText('summary', 'Advanced');
+  if (!summary.closest('details')?.open) click(summary);
+}
+
+function addScenario(kind: string) {
+  closeScenario();
+  click(byText('summary', 'Add scenario'));
+  click(byText('button', `Add ${kind}`));
+}
+
+function scenarioAction(text: string) {
+  const menu = scenarioEditor()!.querySelector('summary[aria-label^="Actions for "]')!;
+  click(menu);
+  expect(menu.closest('details')?.open).toBe(true);
+  click(byText('button', text));
+}
+
+function removeFromComparison(name: string) {
+  const button = byLabel(`Remove ${name} from comparison`);
+  expect(button).toBeTruthy();
+  click(button);
+}
+
+function deleteScenario(name: string) {
+  closeScenario();
+  removeFromComparison(name);
+  click(byText('summary', 'Add scenario'));
+  click(byLabel(`Delete ${name} permanently`));
+}
+
+function copyProperty() {
+  const action = byText('button', 'Copy property');
+  const menu = byLabel('Property actions');
+  expect(menu).toBeTruthy();
+  expect(action.closest('details')).toBe(menu.parentElement);
+  expect(menu.closest('details')?.open).toBe(false);
+  click(menu);
+  click(action);
 }
 
 function inspectStep(label: string) {
@@ -90,68 +155,245 @@ function settle() {
   act(() => vi.advanceTimersByTime(300));
 }
 
+it('opens a modal editor, ignores backdrop clicks and returns focus after an explicit close', () => {
+  const pencil = byLabel('Edit Mortgage');
+  click(pencil);
+  const editor = document.querySelector<HTMLDialogElement>('dialog#scenario-editor[open]');
+  expect(editor?.getAttribute('aria-label')).toBe('Edit Mortgage');
+  expect(container.contains(editor)).toBe(false);
+  expect(document.activeElement?.id).toBe('scenario-editor-title');
+  click(editor!);
+  expect(editor?.open).toBe(true);
+  click(byLabel('Help: Interest Rate'));
+  expect(editor?.querySelector('[role="tooltip"]')?.textContent).toContain('Nominal annual rate');
+  click(byText('button', 'Done'));
+  expect(editor?.isConnected).toBe(false);
+  expect(document.activeElement).toBe(pencil);
+
+  click(pencil);
+  act(() => document.getElementById('scenario-editor')?.dispatchEvent(new Event('cancel', { cancelable: true })));
+  expect(document.getElementById('scenario-editor')).toBeNull();
+  expect(document.activeElement).toBe(pencil);
+});
+
+it('dismisses field help when the form scrolls, but not when scrolling the tooltip itself', () => {
+  openScenario('Mortgage');
+  const editor = scenarioEditor()!;
+  const help = byLabel('Help: Interest Rate');
+  click(help);
+  const tooltip = editor.querySelector('[role="tooltip"]')!;
+  expect(tooltip).toBeTruthy();
+  act(() => tooltip.dispatchEvent(new Event('scroll')));
+  expect(tooltip.isConnected).toBe(true);
+
+  const form = field('Interest Rate').closest('[class*="overflow-y-auto"]')!;
+  act(() => form.dispatchEvent(new Event('scroll')));
+  expect(editor.querySelector('[role="tooltip"]')).toBeNull();
+  expect(document.activeElement).toBe(help);
+});
+
+it('keeps the result and breakdown on the accepted snapshot while editing an offer', async () => {
+  const table = container.querySelector('table[aria-label="Scenario comparison"]')!;
+  const mortgage = container.querySelector('[aria-label="Edit Mortgage"]')!;
+  const rent = container.querySelector('[aria-label="Edit Rent"]')!;
+  expect(table?.contains(mortgage)).toBe(true);
+  expect(mortgage.getAttribute('title')).toBe('Edit Mortgage');
+  expect(mortgage.textContent).toBe('');
+  expect(mortgage.parentElement?.contains(byLabel('Remove Mortgage from comparison'))).toBe(true);
+  expect(byLabel('Breakdown for Mortgage').closest('tr')?.querySelector('th')?.textContent).toBe('Net Worth');
+  expect(mortgage.closest('th')?.textContent).toMatch(/Property 1.*6%.*20 years.*20% down/);
+  expect(table.textContent).toContain('Housing Burden');
+  expect(container.querySelector('#scenario-mortgage-mortgageRateNominal')).toBeNull();
+
+  click(mortgage);
+  expect(scenarioEditor()?.contains(field('Interest Rate'))).toBe(true);
+  const netWorth = byText('th', 'Net Worth').parentElement!;
+  const previous = netWorth.textContent;
+  const burden = byText('th', 'Housing Burden').parentElement!;
+  edit('Interest Rate', '4.5');
+  expect(mortgage.closest('th')?.textContent).toContain('4.5%');
+  expect(netWorth.textContent).toBe(previous);
+  expect(table.contains(burden)).toBe(true);
+  expect(burden.textContent).not.toMatch(/\d+(\.\d+)?%/);
+  expect(byLabel('Comparison result').textContent).toContain('Previous results');
+  closeScenario();
+  await clickAndLoadDetails(byLabel('Breakdown for Mortgage'));
+  expect(document.querySelector('dialog')?.textContent).toContain('Mortgage Rate6%');
+  click(byLabel('Close scenario details'));
+  settle();
+  expect(netWorth.textContent).not.toBe(previous);
+
+  click(rent);
+  expect(document.querySelectorAll('dialog[open]')).toHaveLength(1);
+  expect(document.getElementById('scenario-mortgage-mortgageRateNominal')).toBeNull();
+  expect(field('Rent').value).toBe('2500');
+  click(byText('button', 'Close editor'));
+  expect(document.activeElement).toBe(rent);
+});
+
+it('keeps the offer terms first, with one Advanced disclosure and inline rename', () => {
+  openScenario('Mortgage');
+  const editor = scenarioEditor()!;
+  const rate = field('Interest Rate');
+  const property = editor.querySelector('select[id$="-propertyId"]')!;
+  expect(rate.compareDocumentPosition(property) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const advanced = byText('summary', 'Advanced').parentElement as HTMLDetailsElement;
+  expect(advanced.open).toBe(false);
+  expect(advanced.querySelector('details')).toBeNull();
+  expect(editor.querySelector('input[id$="-name"]')).toBeNull();
+  scenarioAction('Rename');
+  expect(field('Scenario name').closest('header')).toBeTruthy();
+  expect(document.activeElement).toBe(field('Scenario name'));
+});
+
+it('shows invalid offer values at the field while keeping the result and navigation in the comparison', () => {
+  openScenario('Mortgage');
+  const rate = field('Interest Rate');
+  const result = byLabel('Comparison result');
+  const row = byText('th', 'Net Worth').parentElement!;
+  const previous = row.textContent;
+  edit(rate, '101');
+  expect(rate.getAttribute('aria-invalid')).toBe('true');
+  const message = document.getElementById(rate.getAttribute('aria-describedby')!);
+  expect(message?.textContent).toContain('Enter Interest Rate between 0% and 100%');
+  expect(rate.closest('#scenario-editor')?.contains(message)).toBe(true);
+  expect(row.textContent).toBe(previous);
+  expect(result.textContent).toContain('Previous results');
+  expect(result.contains(byText('button', 'Go to field'))).toBe(true);
+  edit(rate, '8');
+  expect(rate.getAttribute('aria-invalid')).toBe('false');
+  settle();
+  expect(result.textContent).not.toContain('Previous results');
+  expect(row.textContent).not.toBe(previous);
+});
+
+it('opens an invalid offer and its collapsed group before any result is available', () => {
+  const input = migrateInput(createTestInput());
+  Object.assign(input.scenarios[0], { id: 'bank-a', introductoryTermYears: 1, introductoryRate: undefined });
+  act(() => root.render(<App key="invalid" initialInput={input} />));
+  expect(container.textContent).not.toContain('Timeline Analysis');
+  expect(container.querySelector('[aria-label="Edit Mortgage"]')).toBeTruthy();
+  click(byText('button', 'Go to field'));
+  const rate = field('Intro Rate');
+  expect(rate.id).toBe('scenario-bank-a-introductoryRate');
+  expect(rate.closest('details')?.open).toBe(true);
+  expect(document.activeElement).toBe(rate);
+  edit(rate, '0');
+  settle();
+  expect(container.querySelector('[role="alert"]')).toBeNull();
+  expect(container.textContent).toContain('Timeline Analysis');
+});
+
+it.each([true, false])('associates a missing property error with the property selector (included: %s)', enabled => {
+  const input = migrateInput(createTestInput());
+  const mortgage = input.scenarios.find(s => s.kind === 'mortgage')!;
+  mortgage.propertyId = 'missing';
+  mortgage.enabled = enabled;
+  act(() => root.render(<App key="missing-property" initialInput={input} />));
+  click(byText('button', 'Go to field'));
+  const select = scenarioEditor()!.querySelector<HTMLSelectElement>('select[id$="-propertyId"]')!;
+  expect(document.activeElement).toBe(select);
+  expect(select.getAttribute('aria-invalid')).toBe('true');
+  expect(document.getElementById(select.getAttribute('aria-describedby')!)?.textContent).toContain('select an existing property');
+
+  act(() => {
+    select.value = input.properties[0].id;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  settle();
+  expect(select.getAttribute('aria-invalid')).toBe('false');
+  expect(container.textContent).toContain('Timeline Analysis');
+  click(byText('button', 'Close editor'));
+  expect(document.activeElement).toBe(enabled ? byLabel('Edit Mortgage') : byText('summary', 'Add scenario'));
+});
+
 it('resets to a neutral pair, adds, renames and moves independent loans, then removes the selected offer', async () => {
+  openScenario('Mortgage');
   resetDemo();
   settle();
-  const headers = () => [...container.querySelector('table')!.querySelectorAll('thead th')].map(th => th.textContent).slice(1);
   expect(headers()).toEqual(['Mortgage', 'Rent']);
+  expect(scenarioEditor()).toBeNull();
   expect(container.querySelectorAll('.recharts-legend-item-text')).toHaveLength(4);
   expect(byText('button', 'Save')).toBeUndefined();
-  click(byText('button', 'Add Cash'));
-  click(byText('button', 'Duplicate'));
-  settle();
-  const copy = container.querySelectorAll<HTMLInputElement>('[id$="-mortgageRateNominal"]')[1];
+  addScenario('Cash');
+  openScenario('Mortgage');
   const original = field('Interest Rate').value;
-  const scope = copy.closest('section')!;
-  edit(copy, '4.5');
-  edit(scope.querySelector<HTMLInputElement>('[id$="-name"]')!, 'Bank B');
-  expect(field('Interest Rate').value).toBe(original);
+  scenarioAction('Duplicate');
+  settle();
+  expect(document.getElementById('scenario-editor-title')?.textContent).toBe('Edit Mortgage 2');
+  edit('Interest Rate', '4.5');
+  scenarioAction('Rename');
+  expect(document.activeElement).toBe(field('Scenario name'));
+  edit('Scenario name', 'Bank B');
   expect(byText('button', 'Export CSV').hasAttribute('disabled')).toBe(true);
-  click(scope.querySelector('[aria-label="Move up"]')!);
+  openScenario('Mortgage');
+  expect(field('Interest Rate').value).toBe(original);
+  openScenario('Bank B');
+  scenarioAction('Move up');
   settle();
   expect(headers()).toEqual(['Bank B', 'Mortgage', 'Rent', 'Cash']);
-  await clickAndLoadDetails(byText('th', 'Bank B'));
+  closeScenario();
+  await clickAndLoadDetails(byLabel('Breakdown for Bank B'));
   expect(document.querySelector('dialog')?.textContent).toContain('Mortgage Rate4.5%');
-  click(scope.querySelector('[aria-label="Remove scenario"]')!);
+  click(document.querySelector('button[aria-label="Close scenario details"]')!);
+  deleteScenario('Bank B');
   settle();
   expect(headers()).toEqual(['Mortgage', 'Rent', 'Cash']);
-  expect(document.querySelector('dialog')).toBeNull();
+  expect(scenarioEditor()).toBeNull();
+  expect(document.activeElement).toBe(byText('summary', 'Add scenario'));
+  click(byText('summary', 'Add scenario'));
+  expect(byText('button', 'Bank B')).toBeUndefined();
 });
 
 it('shares a property until explicitly copied and keeps a loan’s extra payments independent', () => {
-  const first = byText('h3', 'Mortgage').closest('section')!;
-  click([...first.querySelectorAll('button')].find(b => b.textContent === 'More')!);
+  openScenario('Mortgage');
+  click(byText('button', 'Edit property'));
+  expect(scenarioEditor()).toBeNull();
+  expect(document.activeElement).toBe(field('Price'));
+  expect(field('Price').closest('details')?.open).toBe(true);
+  openScenario('Mortgage');
+  openAdvanced();
   click(byText('button', 'Add prepayment'));
-  edit(field('Prepayment'), '350');
-  click(byText('button', 'Duplicate'));
-  const other = container.querySelectorAll('[id$="-mortgageRateNominal"]')[1].closest('section')!;
-  click([...other.querySelectorAll('button')].find(b => b.textContent === 'More')!);
-  edit(other.querySelector<HTMLInputElement>('[id$="-amount-0"]')!, '650');
+  edit('Prepayment', '350');
+  scenarioAction('Duplicate');
+  openAdvanced();
   expect(field('Prepayment').value).toBe('350');
+  edit('Prepayment', '650');
+  openScenario('Mortgage');
+  openAdvanced();
+  expect(field('Prepayment').value).toBe('350');
+  openScenario('Mortgage 2');
   expect(container.querySelectorAll('[id$="-propertyPrice"]')).toHaveLength(1);
-  click([...other.querySelectorAll('button')].find(b => b.textContent === 'Copy property')!);
+  copyProperty();
   const prices = container.querySelectorAll<HTMLInputElement>('[id$="-propertyPrice"]');
   expect(prices).toHaveLength(2);
+  expect(document.activeElement).toBe(prices[1]);
+  expect(scenarioEditor()).toBeNull();
   edit(prices[1], '123000');
   expect(prices[0].value).not.toBe('123000');
-  expect(container.querySelector('[aria-label="Remove property"]:not(:disabled)')).toBeNull();
-  const selector = other.querySelector<HTMLSelectElement>('select[id$="-propertyId"]')!;
+  expect(byText('button', 'Remove property')).toBeUndefined();
+  openScenario('Mortgage 2');
+  const selector = scenarioEditor()!.querySelector<HTMLSelectElement>('select[id$="-propertyId"]')!;
   act(() => { selector.selectedIndex = 0; selector.dispatchEvent(new Event('change', { bubbles: true })); });
-  click(container.querySelector('[aria-label="Remove property"]:not(:disabled)')!);
+  closeScenario();
+  click(byText('button', 'Remove property'));
   settle();
-  expect(selector.options.length).toBe(1);
+  openScenario('Mortgage 2');
+  expect(scenarioEditor()!.querySelector<HTMLSelectElement>('select[id$="-propertyId"]')?.options.length).toBe(1);
   expect(container.querySelector('[role="alert"]')).toBeNull();
 });
 
 it('shows only relevant fields for leases, distinguishes identical names and keeps chart identity on reorder', () => {
   resetDemo();
-  click(container.querySelector('[aria-label="Remove scenario"]')!);
+  openScenario('Mortgage');
+  deleteScenario('Mortgage');
   settle();
   expect(container.querySelector('[id$="-propertyPrice"]')).toBeNull();
   expect(container.textContent).not.toContain('Home Appreciation');
   expect(container.textContent).toContain('No comparison is possible');
-  click(byText('button', 'Add Rent'));
-  const other = container.querySelectorAll<HTMLInputElement>('[id^="scenario-"][id$="-name"]')[1];
+  addScenario('Rent');
+  scenarioAction('Rename');
+  const other = field('Scenario name');
   edit(other, 'Rent');
   settle();
   const legend = () => [...container.querySelectorAll<HTMLElement>('.recharts-legend-item-text')].slice(0, 2)
@@ -159,7 +401,7 @@ it('shows only relevant fields for leases, distinguishes identical names and kee
   const original = legend();
   expect(original[0].title).not.toBe(original[1].title);
   expect(original[0].color).not.toBe(original[1].color);
-  click(other.closest('section')!.querySelector('[aria-label="Move up"]')!);
+  scenarioAction('Move up');
   settle();
   expect(legend()).toEqual(original.reverse());
   expect(container.textContent).toContain('Tie for highest net worth');
@@ -173,14 +415,18 @@ it('shows only relevant fields for leases, distinguishes identical names and kee
 
 it('links each insufficient purchase to its own price and a monthly shortfall to the budget', () => {
   resetDemo();
-  click(byText('button', 'Add Cash'));
-  const cash = byText('h3', 'Cash').closest('section')!;
-  click([...cash.querySelectorAll('button')].find(b => b.textContent === 'Copy property')!);
+  addScenario('Cash');
+  copyProperty();
   edit('Monthly Budget', '0');
   edit('Savings', '30000');
   settle();
   const prices = container.querySelectorAll('[id$="-propertyPrice"]');
-  click([...cash.querySelectorAll('button')].find(b => b.textContent === 'Review price')!);
+  const priceLink = [...byLabel('Availability for Cash').querySelectorAll('button')].find(b => b.textContent === 'Review price')!;
+  edit('Savings', '31000');
+  expect(priceLink.disabled).toBe(true);
+  settle();
+  expect(priceLink.disabled).toBe(false);
+  click(priceLink);
   expect(document.activeElement).toBe(prices[1]);
   click(byText('button', 'Review budget'));
   expect(document.activeElement).toBe(field('Monthly Budget'));
@@ -188,18 +434,85 @@ it('links each insufficient purchase to its own price and a monthly shortfall to
   expect(document.activeElement).toBe(field('Savings'));
 });
 
-it('does not keep results or actions from an earlier comparison when all offers are disabled', () => {
+it('removes columns immediately and restores an existing offer from the same menu used to create one', () => {
   resetDemo();
   settle();
-  for (const box of container.querySelectorAll('[aria-label^="Enable "]')) click(box);
+  openScenario('Rent');
+  edit('Rent', '2731');
   settle();
-  expect(container.textContent).toContain('No strategy can start');
-  expect(container.textContent).not.toMatch(/Wins!|Timeline Analysis|Export CSV|NaN|Infinity/);
-  expect(container.querySelector('.recharts-legend-item-text')).toBeNull();
-  click(container.querySelector('[aria-label="Enable Rent"]')!);
+  closeScenario();
+  removeFromComparison('Mortgage');
+  expect(headers()).toEqual(['Rent']);
+  expect(document.activeElement).toBe(byText('summary', 'Add scenario'));
+  expect(container.textContent).not.toMatch(/is ahead|Timeline Analysis|Export CSV/);
+  removeFromComparison('Rent');
+  expect(headers()).toEqual([]);
+  expect(scenarioEditor()).toBeNull();
+  expect(container.textContent).toContain('No scenarios in comparison');
+  settle();
+  expect(container.textContent).not.toMatch(/is ahead|Timeline Analysis|Export CSV|NaN|Infinity/);
+  const menu = byText('summary', 'Add scenario');
+  click(menu);
+  expect(menu.parentElement?.textContent).toMatch(/Existing scenarios.*Mortgage.*Rent.*Create new.*Add Mortgage.*Add Rent.*Add Cash/);
+  click(byText('button', 'Rent'));
+  expect(headers()).toEqual(['Rent']);
+  expect(document.activeElement).toBe(byLabel('Edit Rent'));
+  expect(scenarioEditor()).toBeNull();
   settle();
   expect(container.textContent).toContain('Only Rent reaches');
   expect(container.querySelectorAll('.recharts-legend-item-text')).toHaveLength(2);
+  const timeline = byText('h2', 'Timeline Analysis').closest('section');
+  expect(timeline?.querySelector('table')?.textContent).not.toContain('Mortgage');
+  openScenario('Rent');
+  expect(field('Rent').value).toBe('2731');
+  closeScenario();
+  click(menu);
+  click(byText('button', 'Add Mortgage'));
+  expect(headers()).toEqual(['Rent', 'Mortgage 2']);
+  expect(document.getElementById('scenario-editor-title')?.textContent).toContain('Mortgage 2');
+});
+
+it('can delete a hidden offer from Add scenario without changing another offer', () => {
+  resetDemo();
+  openScenario('Rent');
+  const rent = field('Rent').value;
+  deleteScenario('Mortgage');
+  expect(document.activeElement).toBe(byText('summary', 'Add scenario'));
+  openScenario('Rent');
+  expect(field('Rent').value).toBe(rent);
+  closeScenario();
+  removeFromComparison('Rent');
+  click(byText('summary', 'Add scenario'));
+  expect(byLabel('Delete Rent permanently')).toHaveProperty('disabled', true);
+  expect(byText('button', 'Mortgage')).toBeUndefined();
+  expect(byText('button', 'Rent')).toBeTruthy();
+});
+
+it('moves across hidden offers and restores another offer without opening its editor', () => {
+  resetDemo();
+  addScenario('Cash');
+  closeScenario();
+  removeFromComparison('Rent');
+  openScenario('Cash');
+  scenarioAction('Move up');
+  expect(headers()).toEqual(['Cash', 'Mortgage']);
+  closeScenario();
+  click(byText('summary', 'Add scenario'));
+  click(byText('button', 'Rent'));
+  expect(headers()).toEqual(['Cash', 'Mortgage', 'Rent']);
+  expect(scenarioEditor()).toBeNull();
+  expect(document.activeElement).toBe(byLabel('Edit Rent'));
+});
+
+it('hides results from a different comparison even when an invalid draft prevents recalculation', () => {
+  edit('Time Horizon', '');
+  expect(container.textContent).toContain('Timeline Analysis');
+  removeFromComparison('Mortgage');
+  settle();
+  expect(byLabel('Comparison result').textContent).toContain('Needs input');
+  expect(container.textContent).not.toMatch(/Previous results|Timeline Analysis|Export CSV/);
+  click(byText('button', 'Go to field'));
+  expect(document.activeElement).toBe(field('Time Horizon'));
 });
 
 it('locks the applied automatic budget and only recalculates it on explicit return to Auto', () => {
@@ -210,23 +523,28 @@ it('locks the applied automatic budget and only recalculates it on explicit retu
   click(byText('button', 'Lock budget'));
   expect(field('Monthly Budget').value).toBe('2000');
   edit('Monthly Income', '12000');
+  openScenario('Rent');
   edit('Rent', '6500');
   settle();
   expect(simulate.mock.results.at(-1)?.value.budgetBase).toBe(2000);
+  closeScenario();
   click(byText('button', 'Auto'));
   settle();
   expect(simulate.mock.results.at(-1)?.value.budgetBase).toBe(6510);
 });
 
 it('keeps temporary rent without Rent and navigates to invalid advanced fields', () => {
+  openScenario('Mortgage');
+  click(byText('button', 'Edit property'));
   edit('Move-in Delay', '14');
   edit('Temporary Rent', '1800');
-  click(byText('h3', 'Rent').closest('section')!.querySelector('[aria-label="Remove scenario"]')!);
+  openScenario('Rent');
+  deleteScenario('Rent');
   expect(field('Temporary Rent').value).toBe('1800');
-  const loan = byText('h3', 'Mortgage').closest('section')!;
-  click([...loan.querySelectorAll('button')].find(b => b.textContent === 'More')!);
+  openScenario('Mortgage');
+  openAdvanced();
   edit('Intro Period', '1');
-  click(byText('button', 'Less'));
+  closeScenario();
   click(byText('button', 'Go to field'));
   expect(document.activeElement).toBe(field('Intro Rate'));
   edit('Intro Rate', '0');
@@ -236,8 +554,8 @@ it('keeps temporary rent without Rent and navigates to invalid advanced fields',
 
 it('cancels a pending calculation, keeps the previous results and resumes on valid edits', () => {
   const simulate = vi.spyOn(engine, 'runSimulation');
-  const table = container.querySelector('table')!;
-  const previous = table.textContent;
+  const netWorth = byText('th', 'Net Worth').parentElement!;
+  const previous = netWorth.textContent;
   edit('Time Horizon', '7');
   edit('Time Horizon', '');
   expect(field('Time Horizon').value).toBe('');
@@ -245,40 +563,45 @@ it('cancels a pending calculation, keeps the previous results and resumes on val
   expect(container.textContent).toMatch(/previous results/i);
   act(() => { vi.advanceTimersByTime(350); });
   expect(simulate).not.toHaveBeenCalled();
-  expect(table.textContent).toBe(previous);
+  expect(netWorth.textContent).toBe(previous);
   expect(byText('button', 'Export CSV').hasAttribute('disabled')).toBe(true);
 
   edit('Time Horizon', '3.1');
+  openScenario('Mortgage');
   edit('Term', '0');
   act(() => { vi.advanceTimersByTime(310); });
+  closeScenario();
   edit('Time Horizon', '3');
   act(() => { vi.advanceTimersByTime(310); });
   expect(simulate).not.toHaveBeenCalled();
+  openScenario('Mortgage');
   edit('Term', '12');
   act(() => { vi.advanceTimersByTime(299); });
   expect(simulate).not.toHaveBeenCalled();
   act(() => { vi.advanceTimersByTime(1); });
   expect(simulate).toHaveBeenCalledTimes(1);
-  expect(table.textContent).not.toBe(previous);
+  expect(netWorth.textContent).not.toBe(previous);
   expect(container.querySelector('[role="alert"]')).toBeNull();
   expect(byText('button', 'Export CSV').hasAttribute('disabled')).toBe(false);
 });
 
 it('distinguishes blank percentage edits from zero and handles no income', () => {
+  openScenario('Mortgage');
   edit('Interest Rate', '');
   expect(field('Interest Rate').value).toBe('');
-  expect(container.querySelector('[role="alert"]')).not.toBeNull();
+  expect(scenarioEditor()!.querySelector('[role="alert"]')).not.toBeNull();
   edit('Interest Rate', '0');
+  closeScenario();
   edit('Monthly Income', '0');
   act(() => { vi.advanceTimersByTime(300); });
   expect(container.querySelector('[role="alert"]')).toBeNull();
-  expect(byText('h4', 'Housing Burden').parentElement?.textContent).toContain('N/A');
+  expect(byText('th', 'Housing Burden').parentElement?.textContent).toContain('N/A');
   expect(document.body.textContent).not.toMatch(/NaN|Infinity/);
 });
 
 it('opens the clicked scenario each time and renders insurance in Cash Flow', async () => {
   for (const [name, detail] of [['Rent', 'Monthly Rent'], ['Cash', 'Cash Discount'], ['Mortgage', 'Mortgage Rate']]) {
-    await clickAndLoadDetails(byText('th', name));
+    await clickAndLoadDetails(byLabel(`Breakdown for ${name}`));
     expect(document.body.textContent).toContain('Scenario Deep Dive');
     expect(byText('span', detail)).toBeDefined();
     if (name === 'Mortgage') {
@@ -293,7 +616,7 @@ it('opens the clicked scenario each time and renders insurance in Cash Flow', as
 it('opens both named native dialogs and closes them on cancel', async () => {
   for (const [trigger, name] of [
     [container.querySelector('[aria-label="How it works"]')!, 'How are these values calculated?'],
-    [byText('button', 'Mortgage'), 'Scenario Deep Dive'],
+    [byLabel('Breakdown for Mortgage'), 'Scenario Deep Dive'],
   ] as const) {
     expect(trigger).toBeTruthy();
     await clickAndLoadDetails(trigger);
@@ -318,7 +641,7 @@ it('keeps Savings help separate from the input label and accessible on focus', (
 });
 
 it('selects a period from a rendered Recharts bar', async () => {
-  await clickAndLoadDetails(byText('th', 'Mortgage'));
+  await clickAndLoadDetails(byLabel('Breakdown for Mortgage'));
   act(() => { vi.advanceTimersByTime(2000); });
   const bars = document.querySelectorAll('.recharts-bar-rectangle path');
   expect(bars.length).toBeGreaterThan(1);
@@ -344,7 +667,7 @@ it('explains the transaction, yearly totals and monthly totals in the timeline',
 });
 
 it('uses the selected end month for cumulative chart, payments and monthly detail', async () => {
-  await clickAndLoadDetails(byText('th', 'Rent'));
+  await clickAndLoadDetails(byLabel('Breakdown for Rent'));
   act(() => { vi.advanceTimersByTime(2000); });
   click(document.querySelectorAll('.recharts-bar-rectangle path')[1]);
   click(byText('button', 'Cumulative'));
@@ -433,25 +756,31 @@ it('selects the paid months of an incomplete second year without making it a ful
   expect(document.body.textContent).not.toMatch(/Year 2 Breakdown|Month 16 Breakdown|Final Net Worth/);
 });
 
-it('shows actionable start warnings by the relevant fields without blocking the form', () => {
-  const labels = [...container.querySelectorAll('label')].map(label => label.textContent?.trim());
+it('shows actionable start warnings in the comparison and opens the affected rental terms', () => {
+  openScenario('Mortgage');
+  const labels = [...document.querySelectorAll('label')].map(label => label.textContent?.trim());
   expect(labels.filter(label => label !== 'Remember on this device').slice(0, 3))
     .toEqual(['Savings', 'Monthly Income', 'Time Horizon']);
   expect(labels.indexOf('Price')).toBeLessThan(labels.indexOf('Down Payment'));
-  expect(labels.indexOf('Down Payment')).toBeLessThan(labels.indexOf('Interest Rate'));
+  expect(labels.indexOf('Interest Rate')).toBeLessThan(labels.indexOf('Down Payment'));
+  closeScenario();
   edit('Savings', '0');
   act(() => { vi.advanceTimersByTime(300); });
-  const section = (name: string) => byText('h3', name).closest('section')!.textContent!.replace(/\s/g, '');
-  expect(section('Cash')).toMatch(/Cash.*489250.*Savings/);
-  expect(section('Mortgage')).toMatch(/115000.*DownPayment/);
-  expect(section('Rent')).toMatch(/5000.*Deposit/);
+  const warning = (name: string) => byLabel(`Availability for ${name}`).textContent!.replace(/\s/g, '');
+  expect(warning('Cash')).toMatch(/489250.*cashdiscount/i);
+  expect(warning('Mortgage')).toMatch(/115000.*downpayment/i);
+  expect(warning('Rent')).toMatch(/5000.*deposit/i);
   expect(container.textContent).toContain('No strategy can start');
-  expect(container.textContent).not.toMatch(/Wins!|Timeline Analysis|NaN|Infinity/);
+  expect(container.textContent).not.toMatch(/is ahead|Timeline Analysis|NaN|Infinity/);
   expect(container.querySelector('[role="alert"]')).toBeNull();
+  click(byText('button', 'Review deposit'));
+  expect(document.activeElement).toBe(field('Deposit'));
+  expect(field('Deposit').closest('details')).toBeNull();
+  closeScenario();
   edit('Savings', '10000');
   act(() => { vi.advanceTimersByTime(300); });
   expect(container.textContent).toContain('Timeline Analysis');
-  expect(container.textContent).not.toContain('Wins!');
+  expect(container.textContent).not.toContain('is ahead');
   const row = container.querySelectorAll('table')[1].tBodies[0].rows[0];
   expect(row.cells[1].textContent).toBe('—');
   expect(row.cells[2].textContent).toMatch(/\d/);
@@ -461,18 +790,18 @@ it('shows actionable start warnings by the relevant fields without blocking the 
 });
 
 it('asks for the introductory rate after its period and accepts explicit zero', () => {
-  const mortgage = byText('h3', 'Mortgage').closest('section')!;
-  click([...mortgage.querySelectorAll('button')].find(el => el.textContent === 'More')!);
+  openScenario('Mortgage');
+  openAdvanced();
   edit('Intro Period', '1');
-  const labels = [...mortgage.querySelectorAll('label')].map(el => el.textContent);
+  const labels = [...scenarioEditor()!.querySelectorAll('label')].map(el => el.textContent);
   expect(labels.indexOf('Intro Period')).toBeLessThan(labels.indexOf('Intro Rate'));
   expect(container.textContent).toContain('Interest Tax Deduction');
   expect(field('Intro Rate').value).toBe('');
-  expect(container.querySelector('[role="alert"]')?.textContent).toMatch(/intro rate/i);
+  expect(scenarioEditor()!.querySelector('[role="alert"]')?.textContent).toMatch(/intro rate/i);
   edit('Intro Rate', '0');
   act(() => { vi.advanceTimersByTime(300); });
-  expect(container.querySelector('[role="alert"]')).toBeNull();
-  expect(byText('h3', 'Profile').closest('section')!.textContent!.replace(/\s/g, '')).toContain('2510');
+  expect(scenarioEditor()!.querySelector('[role="alert"]')).toBeNull();
+  expect(byText('h3', 'Finances').closest('section')!.textContent!.replace(/\s/g, '')).toContain('2510');
 });
 
 it('displays the income cap and valid partial history without pretending it is final', async () => {
@@ -480,9 +809,9 @@ it('displays the income cap and valid partial history without pretending it is f
   edit('Monthly Income', '2600');
   act(() => { vi.advanceTimersByTime(300); });
   expect(container.textContent).toMatch(/limited by.*income/i);
-  const mortgage = byText('h3', 'Mortgage').closest('section')!;
-  expect(mortgage.textContent).toMatch(/month 10\b/i);
-  expect(container.textContent).not.toContain('Wins!');
+  const mortgage = byLabel('Availability for Mortgage');
+  expect(mortgage.querySelector('p')?.textContent).toBe('Stopped in month 10');
+  expect(container.textContent).not.toContain('is ahead');
   const years = container.querySelectorAll('table')[1].tBodies[0].rows;
   expect(years[1].cells[0].textContent).toBe('Month 9');
   expect(years[2].cells[1].textContent).toBe('—');
@@ -492,7 +821,7 @@ it('displays the income cap and valid partial history without pretending it is f
   expect(rows[9].children[1].textContent).toMatch(/\d/);
   expect(rows[10].children[1].textContent).toBe('—');
   expect(rows[120].children[2].textContent).toMatch(/\d/);
-  await clickAndLoadDetails(byText('th', 'Mortgage'));
+  await clickAndLoadDetails(byLabel('Breakdown for Mortgage'));
   expect(document.body.textContent).toMatch(/through month 9\b/i);
   expect(document.body.textContent).toContain('Months 1–9 Breakdown');
   expect(document.body.textContent).not.toContain('Final Net Worth');
@@ -504,8 +833,8 @@ it('handles a start-only history', async () => {
   edit('Savings', '5000');
   edit('Monthly Income', '0');
   act(() => { vi.advanceTimersByTime(300); });
-  expect(container.textContent).toMatch(/month 1\b/i);
-  await clickAndLoadDetails(byText('th', 'Rent'));
+  expect(byLabel('Availability for Rent').querySelector('p')?.textContent).toBe('Stopped in month 1');
+  await clickAndLoadDetails(byLabel('Breakdown for Rent'));
   expect(document.body.textContent).toContain('No monthly payments were covered');
   expect(document.body.textContent).toContain('Recoverable Deposit');
   expect(document.body.textContent).not.toMatch(/NaN|Infinity|Final Net Worth/);
@@ -530,21 +859,17 @@ it('distinguishes the smallest loss from a gain and shows ties without a trophy'
   input.user.monthlyNetIncome = 0;
   input.macro.homeAppreciationAnnual = -0.1;
   input.macro.investmentReturnAnnualPreTax = 0;
-  const compare = () => {
-    const result = engine.runSimulation(input);
-    act(() => root.render(<ComparisonBreakdown input={input} result={result} horizonYears={input.horizonYears} />));
-  };
-  compare();
+  act(() => root.render(<App key="losses" initialInput={structuredClone(input)} />));
   expect(container.textContent).toMatch(/smallest loss/i);
   expect(container.textContent).toMatch(/below starting savings/i);
-  expect(container.textContent).not.toMatch(/Wins!|profit/i);
+  expect(container.textContent).not.toMatch(/is ahead by|profit/i);
   Object.assign(input.properties[0], { propertyPrice: 120000, buyClosingCostsPct: 0 });
   Object.assign(input.scenarios[2], { cashDiscountPct: 0 });
   Object.assign(input.scenarios[0], { mortgageRateNominal: 0, ownerInsuranceYear: 0 });
   input.scenarios[1].enabled = false;
-  compare();
-  expect(container.textContent).toMatch(/tie/i);
-  expect(container.querySelector('.lucide-trophy')).toBeNull();
+  act(() => root.render(<App key="tie" initialInput={input} />));
+  expect(container.textContent).toMatch(/tie for highest net worth/i);
+  expect(container.textContent).not.toMatch(/is ahead|smallest loss/i);
 });
 
 it('renders a genuine zero ahead of negative equity without adding a cash competitor', () => {
@@ -557,11 +882,10 @@ it('renders a genuine zero ahead of negative equity without adding a cash compet
   Object.assign(input.scenarios[0], { downPaymentPct: 0.5, mortgageTermYears: 10, mortgageRateNominal: 0, ownerInsuranceYear: 0 });
   Object.assign(input.scenarios[1], { renterInsuranceYear: 0, rentDepositMonths: 0, rentAgentFeeMonths: 0, rentInflationAnnual: 0 });
   Object.assign(input.macro, { homeAppreciationAnnual: -0.36, cpiAnnual: 0, investmentReturnAnnualPreTax: 0 });
-  const result = engine.runSimulation(input);
-  act(() => root.render(<ComparisonBreakdown input={input} result={result} horizonYears={input.horizonYears} />));
+  act(() => root.render(<App key="zero" initialInput={input} />));
   expect(container.textContent).toMatch(/Rent has the smallest loss/);
   expect(container.textContent).toMatch(/ahead of Mortgage\./);
-  expect(container.textContent).not.toMatch(/ahead of Cash|Wins!/);
-  const netWorth = container.querySelector<HTMLTableRowElement>('table tbody tr:last-child')!;
+  expect(container.textContent).not.toMatch(/ahead of Cash|is ahead by/);
+  const netWorth = byText('th', 'Net Worth').closest('tr')!;
   expect(netWorth.cells[2].textContent).toMatch(/^0\s*zł/);
 });

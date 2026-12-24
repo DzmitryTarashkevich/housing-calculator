@@ -2,13 +2,15 @@ import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 interface ModalProps {
+  id?: string;
   title: string;
   className: string;
   onClose: () => void;
+  dismissOnBackdrop?: boolean;
   children: ReactNode;
 }
 
-export function Modal({ title, className, onClose, children }: ModalProps) {
+export function Modal({ id, title, className, onClose, dismissOnBackdrop = true, children }: ModalProps) {
   const ref = useRef<HTMLDialogElement>(null);
 
   useLayoutEffect(() => {
@@ -20,10 +22,11 @@ export function Modal({ title, className, onClose, children }: ModalProps) {
   return createPortal(
     <dialog
       ref={ref}
+      id={id}
       aria-label={title}
-      className={`m-auto w-[calc(100%-1rem)] rounded-lg bg-white text-gray-900 shadow-xl backdrop:bg-black/50 dark:bg-gray-800 dark:text-white ${className}`}
+      className={`work-panel m-auto w-[calc(100%-1rem)] text-ink shadow-xl backdrop:bg-black/50 ${className}`}
       onCancel={event => { event.preventDefault(); onClose(); }}
-      onClick={event => { if (event.target === event.currentTarget) onClose(); }}
+      onClick={event => { if (dismissOnBackdrop && event.target === event.currentTarget) onClose(); }}
     >
       {children}
     </dialog>,

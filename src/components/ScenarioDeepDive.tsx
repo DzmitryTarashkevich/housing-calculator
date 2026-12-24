@@ -18,7 +18,7 @@ interface ScenarioDeepDiveProps {
   initialScenario: ScenarioId;
 }
 
-const toggleStyle = 'rounded px-3 py-1.5 text-sm font-medium hover:bg-gray-200 dark:hover:bg-gray-600 aria-pressed:bg-blue-600 aria-pressed:text-white';
+const toggleStyle = 'control control-quiet aria-pressed:bg-accent-soft aria-pressed:text-accent';
 
 function Parameters({ series: s, input, result, scenario }: Pick<ScenarioDeepDiveProps, 'input' | 'result'> & { series: ScenarioTimeSeries; scenario: Scenario }) {
   const { macro, tax } = input;
@@ -121,18 +121,18 @@ export function ScenarioDeepDive({ onClose, result, input, initialScenario }: Sc
   return (
     <Modal title="Scenario Deep Dive" className="max-w-5xl overflow-hidden" onClose={onClose}>
       <div className="max-h-[90dvh] flex flex-col">
-        <header className="border-b dark:border-gray-700 p-4 flex justify-between items-start gap-2">
+        <header className="flex items-start justify-between gap-2 border-b border-edge p-4">
           <div className="flex gap-3 items-center flex-wrap">
             <h2 className="text-xl font-bold">Scenario Deep Dive</h2>
-            <div className="rounded-lg bg-gray-100 dark:bg-gray-900 p-1 max-h-28 overflow-auto">
+            <div className="max-h-28 overflow-auto rounded-lg bg-soft p-1">
               {available.map(key => <button key={key} className={toggleStyle} aria-pressed={key === id}
                 onClick={() => { setSelected(key); setIndex(0); }}>{names[key]}</button>)}
             </div>
           </div>
-          <button onClick={onClose} aria-label="Close scenario details" className="p-1"><X size={20} /></button>
+          <button onClick={onClose} aria-label="Close scenario details" className="control control-quiet"><X size={20} aria-hidden="true" /></button>
         </header>
         <div className="overflow-y-auto p-4 sm:p-6 space-y-5">
-          {state.status === 'shortfall' && <p className="text-sm text-amber-800 dark:text-amber-300">
+          {state.status === 'shortfall' && <p className="text-sm text-caution">
             {last === 0 ? 'No monthly payments were covered. Showing initial balances only.' : `Paid through month ${last}.`}
             {' '}Stopped in month {state.month}: {formatMoney(state.missing)} short. Excluded from the final comparison.
           </p>}
@@ -175,7 +175,7 @@ export function ScenarioDeepDive({ onClose, result, input, initialScenario }: Sc
             <div>
               <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                 <h3 className="font-semibold">{labels[total]} · {mode === 'period' ? 'per period' : 'since start'}</h3>
-                <select value={p.monthEnd} aria-label="Selected period" className="text-sm border rounded p-1 dark:bg-gray-800"
+                <select value={p.monthEnd} aria-label="Selected period" className="field-control px-2.5 text-sm"
                   onChange={e => setIndex(e.currentTarget.selectedIndex)}>
                   {periods.map(row => <option key={row.monthEnd} value={row.monthEnd}>{row.label}</option>)}
                 </select>
@@ -188,7 +188,7 @@ export function ScenarioDeepDive({ onClose, result, input, initialScenario }: Sc
                     <YAxis tickFormatter={formatCurrencyShort} />
                     <ReferenceLine y={0} stroke="#94a3b8" />
                     <Tooltip content={({ active, label, payload }) => active && payload.length ? (
-                      <div className="rounded-lg border bg-white dark:bg-gray-800 dark:border-gray-600 p-3 shadow-lg">
+                      <div className="work-panel p-3 shadow-lg">
                         <strong>{label}</strong>
                         {payload.map(item => <div className="flex justify-between gap-3" key={String(item.dataKey)}>
                           <span>{item.name}</span><span>{formatMoney(Number(item.value))}</span>

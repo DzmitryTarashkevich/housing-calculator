@@ -168,6 +168,7 @@ it('keeps input order on equal scores, including numeric IDs, and can disable ev
   for (const s of x.scenarios) s.enabled = false;
   const r = runSimulation(x);
   expect(r).toMatchObject({ budgetBase: 0, historyLength: 0, scenarios: {}, metrics: { ranking: [] } });
+  expect(r.scenarioList).toEqual([]);
   expect(r.metrics.comparison).toBeUndefined();
   expect(exportToCSV(r).split('\n')).toHaveLength(1);
 });
@@ -182,23 +183,26 @@ it('uses the same complete series after locking the unrounded automatic allowanc
   expect(runSimulation(x).scenarios).toEqual(before.scenarios);
 });
 
-it('exports separate property values and empty fields for unavailable and stopped offers', () => {
+it('omits excluded offers from CSV but keeps empty fields for unavailable and stopped offers', () => {
   const x = comparison();
-  x.scenarios.push({ ...x.scenarios[0], id: 'off', name: 'Loan, "other"', enabled: false });
+  x.scenarios[0].name = 'Loan, "other"';
+  x.scenarios.push({ ...x.scenarios[0], id: 'off', name: 'Excluded offer', enabled: false });
   x.user.initialSavings = 33000;
   x.user.maxHousingBudget = 0;
   const r = runSimulation(x);
   expect(r.availability.direct.status).toBe('insufficient');
   expect(r.availability['bank-b'].status).toBe('shortfall');
+  expect(r.availability.off.status).toBe('disabled');
   const [header, start, , after] = exportToCSV(r).split('\n');
   expect(header).toContain('bank-a');
   expect(header).toContain('bank-b');
   expect(header).toContain('""other""');
-  expect(header.match(/HomeValue/g)).toHaveLength(4);
+  expect(header).not.toContain('Excluded offer');
+  expect(header.match(/HomeValue/g)).toHaveLength(3);
   expect(start.split(',')[6]).toBe('120000.00');
   expect(start.split(',')[11]).toBe('160000.00');
   expect(after.split(',')[11]).toBe('');
-  expect(start.split(',').slice(-9)).toEqual(Array(9).fill(''));
+  expect(start.split(',').slice(-4)).toEqual(Array(4).fill(''));
 });
 
 it('tracks every pair by ID even for identical labels, ties and duplicate kinds', () => {

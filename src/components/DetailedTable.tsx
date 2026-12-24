@@ -30,7 +30,7 @@ function BreakdownTooltip({ data }: { data: TooltipData }) {
   const items = (values: Record<string, number>) => Object.entries(values).map(([label, value]) => (
     <div key={label} className="flex justify-between gap-2">
       <span>{label}</span>
-      <span className={value < 0 ? 'text-red-600 dark:text-red-300' : ''}>{formatMoney(value)}</span>
+      <span className={value < 0 ? 'text-danger' : ''}>{formatMoney(value)}</span>
     </div>
   ));
   const breakdown = (values: PeriodSnapshot['changes'] | PeriodSnapshot['sunk']) => items(
@@ -40,7 +40,7 @@ function BreakdownTooltip({ data }: { data: TooltipData }) {
   const left = rect.right + 8 + 320 <= window.innerWidth ? rect.right + 8 : rect.left - 328;
   return createPortal(
     <div role="tooltip" id="timeline-tooltip"
-      className="fixed z-[9999] w-80 max-w-[96vw] max-h-[95vh] overflow-auto rounded-lg border shadow-xl bg-white text-gray-900 dark:bg-gray-800 dark:text-gray-100 dark:border-gray-600 p-3 text-xs space-y-1"
+      className="work-panel fixed z-[9999] max-h-[95vh] w-80 max-w-[96vw] space-y-1 overflow-auto p-3 text-xs text-ink shadow-xl"
       style={{ top: Math.max(4, Math.min(rect.top, window.innerHeight - 470)), left: Math.max(4, left) }}>
       <strong>{displayNames(source.scenarioList)[id]} · {p.label}</strong>
       {net ? <>
@@ -93,17 +93,17 @@ export function DetailedTable({ result, timeUnit, exportDisabled }: DetailedTabl
 
   return (
     <div>
-      <div className="flex justify-between items-center mb-3">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h4 className="font-semibold">{timeUnit === 'year' ? 'Yearly' : 'Monthly'} Breakdown</h4>
         <button disabled={exportDisabled || !months.length}
           onClick={() => downloadCSV(exportToCSV(result), `housing-analysis-${new Date().toISOString().split('T')[0]}.csv`)}
-          className="flex items-center gap-2 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium disabled:opacity-50">
-          <Download className="w-4 h-4" />Export CSV
+          className="control control-secondary">
+          <Download size={15} aria-hidden="true" />Export CSV
         </button>
       </div>
-      <div className="border border-gray-200 dark:border-gray-700 rounded-lg overflow-x-auto">
-        <table className="min-w-full text-right whitespace-nowrap text-sm">
-          <thead className="bg-gray-50 dark:bg-gray-900 text-xs uppercase">
+      <div className="overflow-x-auto rounded-lg border border-edge">
+        <table className="min-w-full text-right text-sm whitespace-nowrap tabular-nums">
+          <thead className="bg-soft text-xs uppercase">
             <tr>
               <th scope="col" className="px-4 py-3 text-left">Period</th>
               {metrics.map(metric => result.scenarioList.map(({ id }) => (
@@ -113,9 +113,9 @@ export function DetailedTable({ result, timeUnit, exportDisabled }: DetailedTabl
               )))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
+          <tbody className="divide-y divide-edge">
             {months.map(t => (
-              <tr key={t} className="hover:bg-gray-50 dark:hover:bg-gray-700/50">
+              <tr key={t} className="hover:bg-soft">
                 <td className="px-4 py-3 text-left">{timelineLabel(t, timeUnit)}</td>
                 {metrics.map(metric => result.scenarioList.map(({ id }) => {
                   const s = result.scenarios[id];
@@ -128,7 +128,7 @@ export function DetailedTable({ result, timeUnit, exportDisabled }: DetailedTabl
                     if (period) setTooltip({ source: result, unit: timeUnit, id, net, period, rect: cell.getBoundingClientRect() });
                   };
                   return (
-                    <td key={key} tabIndex={0} className={`px-4 py-3 cursor-help ${net ? '' : 'text-gray-500 dark:text-gray-400'}`}
+                    <td key={key} tabIndex={0} className={`cursor-help px-4 py-3 ${net ? '' : 'text-muted'}`}
                       aria-describedby={active?.id === id && active.net === net && active.period.monthEnd === t ? 'timeline-tooltip' : undefined}
                       onMouseEnter={e => show(e.currentTarget)} onFocus={e => show(e.currentTarget)}
                       onMouseLeave={hide} onBlur={hide} onKeyDown={e => { if (e.key === 'Escape') hide(); }}>

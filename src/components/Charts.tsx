@@ -10,6 +10,8 @@ interface ChartsProps {
 }
 
 const legendStyle = { maxHeight: 84, overflowY: 'auto', overflowWrap: 'anywhere' } as const;
+const tickStyle = { fill: 'var(--app-muted)', fontSize: 12 };
+const axisLine = { stroke: 'var(--app-edge)' };
 
 export const Charts: React.FC<ChartsProps> = ({ result, timeUnit }) => {
   const { scenarios, metrics } = result;
@@ -19,15 +21,17 @@ export const Charts: React.FC<ChartsProps> = ({ result, timeUnit }) => {
   const renderTooltip = ({ active, payload, label }: TooltipContentProps) => {
     if (active && payload && payload.length) {
       return (
-        <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 p-3 rounded shadow-lg text-sm">
-          <p className="font-semibold text-gray-900 dark:text-white mb-2">
+        <div className="work-panel p-3 text-sm shadow-lg">
+          <p className="mb-2 font-semibold">
             {timelineLabel(Number(label), timeUnit)}
           </p>
           <div className="space-y-1">
             {payload.map((entry, index) => (
               <div key={index} className="flex items-center justify-between gap-4">
-                <span style={{ color: entry.color }}>{entry.name}:</span>
-                <span className="font-medium text-gray-900 dark:text-white">
+                <span className="flex items-center gap-2">
+                  <span aria-hidden="true" className="size-2 rounded-full" style={{ backgroundColor: entry.color }} />{entry.name}:
+                </span>
+                <span className="font-medium tabular-nums">
                   {formatMoney(Number(entry.value ?? 0))}
                 </span>
               </div>
@@ -67,7 +71,8 @@ export const Charts: React.FC<ChartsProps> = ({ result, timeUnit }) => {
   const maxY = active.reduce((max, id) => Math.max(max, ...months.map(t => scenarios[id]?.netWorth[t] ?? -Infinity)), -Infinity);
   const axis = (
     <XAxis dataKey="month" type="number" domain={['dataMin', 'dataMax']} ticks={months}
-      interval="preserveStartEnd" minTickGap={16} tickFormatter={t => timelineLabel(t, timeUnit)} />
+      interval="preserveStartEnd" minTickGap={16} tick={tickStyle} axisLine={axisLine} tickLine={axisLine}
+      tickFormatter={t => timelineLabel(t, timeUnit)} />
   );
 
   const markers = new Map<number, CrossoverPoint[]>();
@@ -81,15 +86,15 @@ export const Charts: React.FC<ChartsProps> = ({ result, timeUnit }) => {
     <div className="space-y-8" key={active.join(':')}>
       {/* Net Worth Chart */}
       <div>
-        <h4 className="text-base font-semibold mb-3 text-gray-900 dark:text-white">Net Worth Projection</h4>
+        <h4 className="mb-3 text-sm font-semibold">Net Worth Projection</h4>
         <div className="h-[300px]">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={data} margin={{ top: 25 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#374151" opacity={0.1} />
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--app-edge)" />
               {axis}
-              <YAxis domain={['auto', 'auto']} tickFormatter={formatCurrencyShort} />
+              <YAxis domain={['auto', 'auto']} tick={tickStyle} axisLine={axisLine} tickLine={axisLine} tickFormatter={formatCurrencyShort} />
               <Tooltip content={renderTooltip} />
-              <Legend itemSorter={null} wrapperStyle={legendStyle} />
+              <Legend itemSorter={null} wrapperStyle={legendStyle} formatter={name => <span className="text-sm text-muted">{name}</span>} />
               
               {/* Crossover markers */}
               {[...markers].map(([xValue, events], index, all) => {
@@ -123,15 +128,15 @@ export const Charts: React.FC<ChartsProps> = ({ result, timeUnit }) => {
 
       {/* Sunk Costs Chart */}
       <div>
-        <h4 className="text-base font-semibold mb-3 text-gray-900 dark:text-white">Sunk Costs Accumulation</h4>
+        <h4 className="mb-3 text-sm font-semibold">Sunk Costs Accumulation</h4>
         <div className="h-[300px]">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={data}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#374151" opacity={0.1} />
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--app-edge)" />
               {axis}
-              <YAxis tickFormatter={formatCurrencyShort} />
+              <YAxis tick={tickStyle} axisLine={axisLine} tickLine={axisLine} tickFormatter={formatCurrencyShort} />
               <Tooltip content={renderTooltip} />
-              <Legend itemSorter={null} wrapperStyle={legendStyle} />
+              <Legend itemSorter={null} wrapperStyle={legendStyle} formatter={name => <span className="text-sm text-muted">{name}</span>} />
               {active.map(id => {
                 const color = scenarioColor(id);
                 return <Area key={id} type="linear" connectNulls={false} dataKey={`series.${id}.sunk`} name={`${names[id]} Sunk`}

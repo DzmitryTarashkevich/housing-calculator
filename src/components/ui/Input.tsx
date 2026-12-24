@@ -1,5 +1,6 @@
 import React from 'react';
 import { HelpTooltip } from './HelpTooltip';
+import { useFieldIssue } from './fieldIssue';
 
 interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   label: string;
@@ -9,41 +10,60 @@ interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   indicator?: 'safe' | 'moderate' | 'risky';
 }
 
+interface FieldProps {
+  id?: string;
+  label: string;
+  tooltip?: string;
+  className?: string;
+  children: React.ReactNode;
+  note?: React.ReactNode;
+}
+
+export function Field({ id, label, tooltip, className = '', children, note }: FieldProps) {
+  return <div className={`form-field ${className}`}>
+    <div className="field-label flex items-start [overflow-wrap:anywhere]">
+      {id ? <label htmlFor={id}>{label}</label> : <span>{label}</span>}
+      {tooltip && <HelpTooltip label={label} content={tooltip} />}
+    </div>
+    {children}
+    {note && <div className="space-y-1">{note}</div>}
+  </div>;
+}
+
 export const Input: React.FC<InputProps> = ({ label, suffix, helpText, tooltip, indicator, className = '', value, ...props }) => {
   const generated = React.useId();
   const id = props.id ?? generated;
+  const issue = useFieldIssue(id);
   const empty = typeof value === 'number' && !Number.isFinite(value);
+  const describedBy = [props['aria-describedby'], issue && `${id}-error`, helpText && `${id}-help`].filter(Boolean).join(' ');
   const indicatorColors = {
     safe: 'border-green-500 ring-green-500',
     moderate: 'border-yellow-500 ring-yellow-500',
     risky: 'border-red-500 ring-red-500',
   };
 
-  const borderClass = indicator ? indicatorColors[indicator] : 'border-gray-300 dark:border-gray-600';
+  const borderClass = issue || empty ? 'field-invalid' : indicator ? indicatorColors[indicator] : '';
 
   return (
-    <div className={`min-w-0 flex flex-col gap-1 ${className}`}>
-      <div className="flex items-center text-sm font-medium text-gray-700 dark:text-gray-300">
-        <label htmlFor={id}>{label}</label>
-        {tooltip && <HelpTooltip label={label} content={tooltip} />}
-      </div>
-      <div className="relative">
+    <Field id={id} label={label} tooltip={tooltip} className={className} note={(issue || helpText) && <>
+      {issue && <p id={`${id}-error`} role="alert" className="text-xs leading-4 text-danger [overflow-wrap:anywhere]">{issue}</p>}
+      {helpText && <p id={`${id}-help`} className="text-xs text-muted">{helpText}</p>}
+    </>}>
+      <div className={`field-control flex min-w-0 items-center ${borderClass}`}>
         <input
+          {...props}
           id={id}
           value={empty ? '' : value}
-          aria-invalid={empty}
-          className={`w-full min-w-0 rounded-md border bg-white pl-2 py-2 text-sm shadow-sm focus:outline-none focus:ring-1 dark:bg-gray-800 dark:text-white ${suffix ? 'pr-12' : 'pr-2'} ${borderClass} ${indicator ? 'focus:border-transparent' : 'focus:border-blue-500 focus:ring-blue-500'}`}
-          {...props}
+          aria-invalid={issue || empty ? true : props['aria-invalid'] ?? false}
+          aria-describedby={describedBy || undefined}
+          className={`min-w-0 flex-1 rounded-md bg-transparent py-1.5 pl-2.5 text-sm tabular-nums focus:outline-none ${suffix ? 'pr-1' : 'pr-2.5'}`}
         />
         {suffix && (
-          <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-xs text-gray-500">
+          <span className="pointer-events-none shrink-0 pr-2 text-xs text-muted">
             {suffix}
           </span>
         )}
       </div>
-      {helpText && (
-        <p className="text-xs text-gray-500 dark:text-gray-400">{helpText}</p>
-      )}
-    </div>
+    </Field>
   );
 };

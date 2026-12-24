@@ -6,6 +6,7 @@ import { POLAND_DEFAULTS } from './config/defaults';
 import {
   INPUT_STORAGE_KEY,
   REMEMBER_STORAGE_KEY,
+  THEME_STORAGE_KEY,
   BLOCKED_STATUS,
   NEWER_VERSION_STATUS,
   OPTED_OUT_STATUS,
@@ -27,6 +28,12 @@ vi.mock('recharts', async importOriginal => {
 
 let root: Root;
 let container: HTMLDivElement;
+
+Object.assign(HTMLDialogElement.prototype, {
+  showModal(this: HTMLDialogElement) { this.open = true; },
+  close(this: HTMLDialogElement) { this.open = false; },
+});
+
 let storage: {
   getItem: (key: string) => string | null;
   setItem: (key: string, value: string) => void;
@@ -47,7 +54,7 @@ function install(seed: Record<string, string> = {}, overrides: Partial<typeof st
 }
 
 function field(label: string) {
-  const element = [...container.querySelectorAll('label')].find(el => el.textContent === label);
+  const element = [...document.querySelectorAll('label')].find(el => el.textContent === label);
   const input = element?.control;
   if (!(input instanceof HTMLInputElement)) throw new Error(`Missing input: ${label}`);
   return input;
@@ -66,7 +73,7 @@ function click(element: Element) {
 }
 
 function byText(tag: string, text: string) {
-  return [...container.querySelectorAll(tag)].find(el => el.textContent?.trim() === text)!;
+  return [...document.querySelectorAll(tag)].find(el => el.textContent?.trim() === text)!;
 }
 
 function rememberBox() {
@@ -90,6 +97,22 @@ function savedRaw() {
   return storage.getItem(INPUT_STORAGE_KEY);
 }
 
+function systemTheme(dark: boolean) {
+  const media = Object.assign(new EventTarget(), { matches: dark });
+  vi.stubGlobal('matchMedia', () => media);
+  return (matches: boolean) => act(() => {
+    media.matches = matches;
+    media.dispatchEvent(new Event('change'));
+  });
+}
+
+function chooseTheme(label: string) {
+  const menu = container.querySelector('summary[aria-label^="Theme: "]');
+  expect(menu).toBeTruthy();
+  click(menu!);
+  click(byText('button', label));
+}
+
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -110,6 +133,44 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+it('follows changes to the system theme without saving an override on first visit', () => {
+  install();
+  const changeSystemTheme = systemTheme(true);
+  remount();
+  expect(document.documentElement.classList.contains('dark')).toBe(true);
+  expect(storage.data.size).toBe(0);
+  changeSystemTheme(false);
+  expect(document.documentElement.classList.contains('dark')).toBe(false);
+  expect(storage.data.size).toBe(0);
+});
+
+it('does not treat a legacy automatic theme value as an explicit preference', () => {
+  install({ theme: 'light' });
+  systemTheme(true);
+  remount();
+  expect(document.documentElement.classList.contains('dark')).toBe(true);
+  expect(storage.getItem('theme')).toBe('light');
+  expect(storage.getItem(THEME_STORAGE_KEY)).toBeNull();
+});
+
+it('remembers a manual theme across reloads and resumes following the system on request', () => {
+  const changeSystemTheme = systemTheme(true);
+  remount();
+  chooseTheme('Light');
+  expect(document.documentElement.classList.contains('dark')).toBe(false);
+  expect(storage.getItem(THEME_STORAGE_KEY)).toBe('light');
+  changeSystemTheme(false);
+  changeSystemTheme(true);
+  remount();
+  expect(document.documentElement.classList.contains('dark')).toBe(false);
+
+  chooseTheme('System');
+  expect(storage.getItem(THEME_STORAGE_KEY)).toBeNull();
+  expect(document.documentElement.classList.contains('dark')).toBe(true);
+  changeSystemTheme(false);
+  expect(document.documentElement.classList.contains('dark')).toBe(false);
+});
+
 it('does not write demo numbers on a fresh visit and saves a valid edit before the calculation pause', () => {
   flush(500);
   expect(savedRaw()).toBeNull();
@@ -127,19 +188,32 @@ it('does not write demo numbers on a fresh visit and saves a valid edit before t
 
 it('remembers several scenarios, a renamed offer, a disabled lease and a property edit across remount', () => {
   edit('Savings', '424242');
+  click(byText('summary', 'Add scenario'));
   click(byText('button', 'Add Cash'));
-  const price = container.querySelector<HTMLInputElement>('[id$="-propertyPrice"]')!;
-  edit(price, '654321');
-  const cash = byText('h3', 'Cash').closest('section')!;
-  click(cash.querySelector('[aria-label="Move up"]')!);
-  edit(cash.querySelector<HTMLInputElement>('[id$="-name"]')!, 'Buyer');
-  click(container.querySelector('[aria-label="Enable Rent"]')!);
+  const actions = document.querySelector('summary[aria-label="Actions for Cash"]')!;
+  click(actions);
+  click(byText('button', 'Move up'));
+  click(actions);
+  click(byText('button', 'Rename'));
+  edit('Scenario name', 'Buyer');
+  click(byText('button', 'Edit property'));
+  edit('Price', '654321');
+  const remove = container.querySelector('[aria-label="Remove Rent from comparison"]');
+  expect(remove).toBeTruthy();
+  click(remove!);
   flush(0);
   remount();
-  const names = [...container.querySelectorAll<HTMLInputElement>('[id^="scenario-"][id$="-name"]')].map(el => el.value);
-  expect(names).toEqual(['Mortgage', 'Buyer', 'Rent']);
-  expect(container.querySelector<HTMLInputElement>('[id$="-propertyPrice"]')!.value).toBe('654321');
-  expect(container.querySelector<HTMLInputElement>('[aria-label="Enable Rent"]')!.checked).toBe(false);
+  const names = [...container.querySelectorAll('table[aria-label="Scenario comparison"] thead th[aria-label]')]
+    .map(el => el.getAttribute('aria-label'));
+  expect(names).toEqual(['Mortgage', 'Buyer']);
+  expect(document.getElementById('scenario-editor')).toBeNull();
+  click(byText('summary', 'Add scenario'));
+  click(byText('button', 'Rent'));
+  expect(container.querySelector('[aria-label="Edit Rent"]')).toBeTruthy();
+  expect(document.getElementById('scenario-editor')).toBeNull();
+  click(container.querySelector('[aria-label="Edit Buyer"]')!);
+  click(byText('button', 'Edit property'));
+  expect(field('Price').value).toBe('654321');
   expect(field('Savings').value).toBe('424242');
 });
 
@@ -156,7 +230,7 @@ it('does not replace the last valid save with an incomplete draft', () => {
 });
 
 it('removes saved numbers on opt-out, keeps the form, and stays off across reload and reset', () => {
-  storage.setItem('theme', 'dark');
+  storage.setItem(THEME_STORAGE_KEY, 'dark');
   storage.setItem('unrelated', 'keep');
   edit('Savings', '424242');
   flush(0);
@@ -167,7 +241,7 @@ it('removes saved numbers on opt-out, keeps the form, and stays off across reloa
   expect(container.textContent).not.toContain(SAVED_STATUS);
   flush(500);
   expect(savedRaw()).toBeNull();
-  expect(storage.getItem('theme')).toBe('dark');
+  expect(storage.getItem(THEME_STORAGE_KEY)).toBe('dark');
   expect(storage.getItem('unrelated')).toBe('keep');
   remount();
   expect(field('Savings').value).toBe(String(POLAND_DEFAULTS.user.initialSavings));
@@ -177,7 +251,7 @@ it('removes saved numbers on opt-out, keeps the form, and stays off across reloa
   expect(rememberBox().checked).toBe(false);
   expect(storage.getItem(REMEMBER_STORAGE_KEY)).toBe('0');
   expect(savedRaw()).toBeNull();
-  expect(storage.getItem('theme')).toBe('dark');
+  expect(storage.getItem(THEME_STORAGE_KEY)).toBe('dark');
 });
 
 it('saves the current form again when remembering is turned back on, but not untouched demo data', () => {
@@ -201,7 +275,7 @@ it('saves the current form again when remembering is turned back on, but not unt
 });
 
 it('asks before reset, clears only calculator numbers, and can undo', () => {
-  storage.setItem('theme', 'dark');
+  storage.setItem(THEME_STORAGE_KEY, 'dark');
   storage.setItem('unrelated', 'keep');
   edit('Savings', '424242');
   flush(0);
@@ -215,7 +289,7 @@ it('asks before reset, clears only calculator numbers, and can undo', () => {
   expect(field('Savings').value).toBe(String(POLAND_DEFAULTS.user.initialSavings));
   expect(savedRaw()).toBeNull();
   expect(container.textContent).not.toContain(SAVED_STATUS);
-  expect(storage.getItem('theme')).toBe('dark');
+  expect(storage.getItem(THEME_STORAGE_KEY)).toBe('dark');
   expect(storage.getItem('unrelated')).toBe('keep');
   expect(rememberBox().checked).toBe(true);
   flush(500);
@@ -225,7 +299,7 @@ it('asks before reset, clears only calculator numbers, and can undo', () => {
   expect(field('Savings').value).toBe('424242');
   expect(savedRaw()).toContain('424242');
   expect(container.textContent).toContain(SAVED_STATUS);
-  expect(storage.getItem('theme')).toBe('dark');
+  expect(storage.getItem(THEME_STORAGE_KEY)).toBe('dark');
 });
 
 it('cancels a pending save when the demo reset happens first', () => {
@@ -243,20 +317,22 @@ it('migrates a legacy payload on visit and keeps disabled status and savings', (
   const legacy = createTestInput();
   legacy.user.initialSavings = 111222;
   legacy.mortgage.enabled = false;
-  install({ [INPUT_STORAGE_KEY]: JSON.stringify(legacy), theme: 'dark' });
+  install({ [INPUT_STORAGE_KEY]: JSON.stringify(legacy), [THEME_STORAGE_KEY]: 'dark' });
   root = createRoot(container);
   act(() => root.render(<App />));
   expect(field('Savings').value).toBe('111222');
-  expect(container.querySelector<HTMLInputElement>('[aria-label="Enable Mortgage"]')!.checked).toBe(false);
+  expect(container.querySelector('[aria-label="Edit Mortgage"]')).toBeNull();
   flush(0);
   const saved = JSON.parse(savedRaw()!);
   expect(saved.version).toBe(INPUT_SCHEMA_VERSION);
   expect(saved.input.user.initialSavings).toBe(111222);
   expect(saved.input.scenarios[0]).toMatchObject({ kind: 'mortgage', enabled: false });
-  expect(storage.getItem('theme')).toBe('dark');
+  expect(storage.getItem(THEME_STORAGE_KEY)).toBe('dark');
   remount();
   expect(field('Savings').value).toBe('111222');
-  expect(container.querySelector<HTMLInputElement>('[aria-label="Enable Mortgage"]')!.checked).toBe(false);
+  expect(container.querySelector('[aria-label="Edit Mortgage"]')).toBeNull();
+  click(byText('summary', 'Add scenario'));
+  expect(byText('button', 'Mortgage')).toBeTruthy();
 });
 
 it('leaves a newer or unreadable payload untouched until a deliberate reset', () => {
@@ -289,11 +365,11 @@ it('leaves a newer or unreadable payload untouched until a deliberate reset', ()
 
 it('stays usable when saving is full or storage is blocked, without claiming success', () => {
   act(() => root.unmount());
-  const data = new Map<string, string>([['theme', 'dark'], ['unrelated', 'keep']]);
+  const data = new Map<string, string>([[THEME_STORAGE_KEY, 'dark'], ['unrelated', 'keep']]);
   install({}, {
     getItem: key => data.get(key) ?? null,
     setItem: (key, value) => {
-      if (key === 'theme') { data.set(key, String(value)); return; }
+      if (key === THEME_STORAGE_KEY) { data.set(key, String(value)); return; }
       throw new DOMException('full', 'QuotaExceededError');
     },
     removeItem: key => { data.delete(key); },
@@ -306,13 +382,13 @@ it('stays usable when saving is full or storage is blocked, without claiming suc
   expect(container.textContent).toContain(QUOTA_STATUS);
   expect(container.textContent).not.toContain(SAVED_STATUS);
   expect(field('Savings').value).toBe('424242');
-  expect(data.get('theme')).toBe('dark');
+  expect(data.get(THEME_STORAGE_KEY)).toBe('dark');
   expect(data.get(INPUT_STORAGE_KEY)).toBeUndefined();
 
   const removed: string[] = [];
   vi.stubGlobal('localStorage', {
     getItem(key: string) {
-      if (key === 'theme') return 'dark';
+      if (key === THEME_STORAGE_KEY) return 'dark';
       throw new DOMException('denied', 'SecurityError');
     },
     setItem() { throw new DOMException('denied', 'SecurityError'); },
@@ -324,10 +400,10 @@ it('stays usable when saving is full or storage is blocked, without claiming suc
   expect(container.textContent).toContain(BLOCKED_STATUS);
   expect(container.textContent).not.toContain(SAVED_STATUS);
   expect(field('Savings')).toBeInstanceOf(HTMLInputElement);
-  expect(removed).not.toContain('theme');
+  expect(removed).not.toContain(THEME_STORAGE_KEY);
   click(byText('button', 'Reset'));
   click(byText('button', 'Reset demo data'));
   expect(field('Savings').value).toBe(String(POLAND_DEFAULTS.user.initialSavings));
-  expect(removed).not.toContain('theme');
+  expect(removed).not.toContain(THEME_STORAGE_KEY);
   expect(document.documentElement.classList.contains('dark')).toBe(true);
 });
