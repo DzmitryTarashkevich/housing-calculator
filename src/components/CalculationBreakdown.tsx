@@ -12,14 +12,14 @@ function details(key: PeriodItem, p: PeriodSnapshot, b: MonthlyBreakdown, budget
       return { Portfolio: balance.portfolioValue, Equity: balance.equity, Deposit: balance.depositAsset };
     }
     case 'deltaNetWorth':
-      return { 'Opening NW': start.netWorth, 'Closing NW': end.netWorth };
+      return { 'Opening Net Worth': start.netWorth, 'Closing Net Worth': end.netWorth };
     case 'investmentGain':
-      return { 'Portfolio Start': start.portfolioValue, Contribution: b.contribution, Deduction: b.interestDeduction,
-        Adjustment: b.portfolioRounding, 'Portfolio End': end.portfolioValue };
+      return { 'Opening Portfolio': start.portfolioValue, Contribution: b.contribution, 'Tax Saving Credited': b.interestDeduction,
+        'Rounding Adjustment': b.portfolioRounding, 'Closing Portfolio': end.portfolioValue };
     case 'contribution':
-      return { Budget: budget, 'Housing Payments': p.cashFlow, 'Budget − Payments': b.surplus, Discipline: formatRate(b.investmentDiscipline) };
+      return { 'Monthly Budget': budget, 'Housing Payments (subtract)': p.cashFlow, 'Budget − Payments': b.surplus, 'Investment Discipline': formatRate(b.investmentDiscipline) };
     case 'interestDeduction':
-      return { 'Monthly Interest': b.interestPaid, 'Annual Base After Cap': b.deductibleInterest, 'Portfolio End': end.portfolioValue };
+      return { 'Monthly Interest Paid': b.interestPaid, 'Annual Deductible Interest': b.deductibleInterest, 'Closing Portfolio': end.portfolioValue };
     case 'homeAppreciation':
       return { 'Home Start': start.homeValue, 'Home End': end.homeValue };
     case 'sellingCostImpact':
@@ -32,15 +32,16 @@ function details(key: PeriodItem, p: PeriodSnapshot, b: MonthlyBreakdown, budget
     case 'debtReduction':
     case 'principalPaid':
     case 'extraPrincipal':
-      return { 'Debt Start': start.mortgageBalance, 'Annual Rate': start.mortgageBalance ? formatRate(b.mortgageRate) : '—',
-        Scheduled: b.mortgagePayment, 'Interest Paid': b.interestPaid, Principal: b.principalPaid, Extra: b.extraPrincipal,
-        'Debt End': end.mortgageBalance };
+      return { 'Opening Debt': start.mortgageBalance, 'Annual Rate': start.mortgageBalance ? formatRate(b.mortgageRate) : '—',
+        'Scheduled Payment': 0 - b.mortgagePayment, 'Interest Paid': 0 - b.interestPaid,
+        'Scheduled Principal': 0 - b.principalPaid, 'Extra Principal': 0 - b.extraPrincipal,
+        'Closing Debt': end.mortgageBalance };
     case 'pmiPaid':
       return { 'Debt Start': start.mortgageBalance, 'Home End': end.homeValue };
     case 'maintenanceCost':
       return { 'Home End': end.homeValue, 'Annual Rate': formatRate(b.maintenanceRate) };
     case 'housingOutflow':
-      return { Principal: b.principalPaid, Extra: b.extraPrincipal, 'Running Costs incl. Interest': p.periodSunk };
+      return { 'Scheduled Principal': 0 - b.principalPaid, 'Extra Principal': 0 - b.extraPrincipal, 'Running Costs incl. Interest': 0 - p.periodSunk };
     default:
       return {};
   }
@@ -56,8 +57,9 @@ interface Props {
 export function CalculationBreakdownTable({ series, result, snapshot, step }: Props) {
   const { key, value } = step;
   const title = periodLabel(key, snapshot);
-  const rows = Array.from({ length: snapshot.months }, (_, index) => {
-    const t = snapshot.monthStart + index;
+  const months = key === 'startNetWorth' ? [0] : key === 'endNetWorth' ? [snapshot.monthEnd]
+    : Array.from({ length: snapshot.months }, (_, index) => snapshot.monthStart + index);
+  const rows = months.map(t => {
     const p = periodSnapshot(series, result.horizonMonths, t, 'monthly')!;
     const amount = {
       ...p.changes, ...p.payments, startNetWorth: p.start.netWorth, endNetWorth: p.end.netWorth,
@@ -66,29 +68,39 @@ export function CalculationBreakdownTable({ series, result, snapshot, step }: Pr
     return { t, context: details(key, p, series.breakdown[t], result.budgetBase), amount };
   });
   const columns = Object.keys(rows[0].context);
+  const heading = 'sticky top-0 z-10 border-b border-edge bg-soft px-2 py-2 text-right font-semibold text-muted whitespace-normal sm:px-3';
+  const firstColumn = 'sticky left-0 z-1 border-r border-edge bg-panel px-2 py-2 text-left font-medium text-ink sm:px-3';
+  const numberCell = 'px-2 py-2 text-right whitespace-nowrap sm:px-3';
   return (
-    <div className="overflow-auto max-h-72 mt-2">
-      <table aria-label={`${title} by month`} className="w-full text-right text-xs whitespace-nowrap tabular-nums">
-        <thead className="sticky top-0 bg-gray-100 dark:bg-gray-700">
+    <div role="region" aria-label={`${title} table scroll area`} tabIndex={0}
+      className="mt-2 max-h-72 overflow-auto rounded-lg border border-edge focus-visible:outline-offset-2">
+      <table aria-label={`${title} by month`} className="w-full border-separate border-spacing-0 bg-panel text-sm text-ink tabular-nums">
+        <thead>
           <tr>
-            <th className="p-2 text-left">Month</th>
-            {columns.map(name => <th key={name} className="p-2">{name}</th>)}
-            <th className="p-2">{title}</th>
+            <th scope="col" className={`${heading} left-0 z-20 border-r text-left`}>Month</th>
+            {columns.map(name => <th scope="col" key={name} className={`${heading} min-w-24 max-w-36`}>{name}</th>)}
+            <th scope="col" className={`${heading} min-w-24 max-w-36`}>{title}</th>
           </tr>
         </thead>
         <tbody>
           {rows.map(({ t, context, amount }) => (
-            <tr key={t} className="border-b border-gray-200 dark:border-gray-700">
-              <td className="p-2 text-left">{t}</td>
+            <tr key={t} className="[&>td]:border-b [&>td]:border-edge [&>th]:border-b [&>th]:border-b-edge">
+              <th scope="row" className={firstColumn}>{t}</th>
               {Object.entries(context).map(([name, val]) => (
-                <td key={name} className="p-2">{typeof val === 'number' ? formatMoney(val) : val}</td>
+                <td key={name} className={numberCell}>{typeof val === 'number' ? formatMoney(val) : val}</td>
               ))}
-              <td className="p-2 font-semibold">{formatMoney(amount)}</td>
+              <td className={`${numberCell} font-semibold`}>{formatMoney(amount)}</td>
             </tr>
           ))}
         </tbody>
-        <tfoot className="sticky bottom-0 bg-gray-100 dark:bg-gray-700 font-semibold">
-          <tr><td className="p-2 text-left" colSpan={columns.length + 1}>{snapshot.label}</td><td className="p-2">{formatMoney(value)}</td></tr>
+        <tfoot className="font-semibold">
+          <tr>
+            <th scope="row" className="sticky bottom-0 left-0 z-20 border-t border-r border-edge bg-soft px-2 py-2 text-left sm:px-3">
+              {key === 'startNetWorth' ? 'Start' : key === 'endNetWorth' ? `Month ${snapshot.monthEnd}` : snapshot.label}
+            </th>
+            {columns.length > 0 && <td colSpan={columns.length} className="sticky bottom-0 z-10 border-t border-edge bg-soft" />}
+            <td className={`sticky bottom-0 z-10 border-t border-edge bg-soft ${numberCell}`}>{formatMoney(value)}</td>
+          </tr>
         </tfoot>
       </table>
     </div>

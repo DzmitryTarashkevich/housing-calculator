@@ -4,7 +4,14 @@ import { ChevronDown } from 'lucide-react';
 const summary = 'cursor-pointer list-none [&::-webkit-details-marker]:hidden';
 
 export function SettingsDisclosure({ title, children, id, className = '' }: { title: ReactNode; children: ReactNode; id?: string; className?: string }) {
-  return <details className={`group min-w-0 ${className}`}>
+  return <details className={`group min-w-0 ${className}`} onToggle={event => {
+    const group = event.currentTarget;
+    const panel = group.closest('aside');
+    if (!group.open || !panel || group.firstElementChild !== document.activeElement) return;
+    const bounds = panel.getBoundingClientRect();
+    const top = group.getBoundingClientRect().top;
+    if (bounds.bottom - top < 280) panel.scrollTop += top - bounds.top - 12;
+  }}>
     <summary id={id} className={`${summary} flex min-h-9 items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-sm font-medium hover:bg-soft group-open:bg-soft`}>
       <span className="min-w-0 flex-1">{title}</span>
       <ChevronDown size={16} aria-hidden="true" className="shrink-0 text-muted group-open:rotate-180" />

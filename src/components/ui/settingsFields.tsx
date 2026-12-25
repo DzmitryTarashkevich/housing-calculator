@@ -19,7 +19,7 @@ export function fields<T extends object>(scope: string, model: T, update: (next:
     const compact = scale === 100 || ['years', 'months', 'm²'].includes(suffix);
     return <Input id={`${scope}-${key}`} type="number" step="any" label={label} suffix={suffix} tooltip={tooltip}
       readOnly={lock?.value !== undefined} labelAction={lock?.button}
-      className={`w-full ${lock ? 'max-w-52' : compact ? 'max-w-32' : 'max-w-44'}`}
+      className={`w-full ${lock ? 'max-w-56' : compact ? 'max-w-32' : 'max-w-44'}`}
       value={value === undefined ? '' : scale === 1 ? value : Number((value * scale).toPrecision(12))}
       onChange={e => update({ ...model, [key]: e.currentTarget.valueAsNumber / scale })} />;
   };

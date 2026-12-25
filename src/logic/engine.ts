@@ -152,6 +152,12 @@ function annuityPayment(loan: number, rateAnnual: number, termMonths: number): n
   return loan * r / -Math.expm1(-termMonths * Math.log1p(r));
 }
 
+// Subtracting interest from the payment loses the tiny first principal on long, high-rate loans.
+function firstAnnuityPrincipal(balance: number, rateAnnual: number, months: number): number {
+  const r = rateAnnual / 12;
+  return r === 0 ? balance / months : balance * r / Math.expm1(months * Math.log1p(r));
+}
+
 // Linear (differentiated) payment: fixed principal, decreasing interest
 function linearPaymentPrincipal(loan: number, termMonths: number): number {
   return loan / termMonths;
@@ -179,7 +185,7 @@ function maintenanceRate(ageYears: number, cfg: MaintenanceCurveConfig): number 
   return 0; // Should not reach here
 }
 
-function cents(value: number) {
+export function cents(value: number) {
   // Absorb floating-point noise at half-cent boundaries, without rounding balances.
   return Math.sign(value) * Math.round((Math.abs(value) + 1e-8) * 100);
 }
@@ -427,7 +433,7 @@ export function runSimulation(input: SimulationInput): SimulationResult {
 
   function simulate(start: ReturnType<typeof prepare>, s: ScenarioTimeSeries): ScenarioAvailability {
     const { scenario, property, propertyTaxYear, loan } = start;
-    let payment = loan?.initialPayment ?? 0;
+    let scheduled = loan?.fixedPrincipal ?? 0;
     let yearlyInterest = 0;
     const basis = s.breakdown[0].downPayment + s.mortgageBalance[0];
     for (let t = 1; t <= N; t++) {
@@ -437,17 +443,18 @@ export function runSimulation(input: SimulationInput): SimulationResult {
       const homeValue = b.homeValueStart + b.homeAppreciation;
       const balance = s.mortgageBalance[t - 1];
       if (loan && balance > 0) {
-        const { mortgage, introMonths, initialRate, linear, term, fixedPrincipal, extras, pmi } = loan;
+        const { mortgage, introMonths, initialRate, linear, term, extras, pmi } = loan;
         const rate = t <= introMonths ? initialRate : mortgage.mortgageRateNominal;
         b.mortgageRate = rate;
-        if (!linear && introMonths && t === introMonths + 1) {
-          payment = annuityPayment(balance, rate, term - t + 1);
+        if (!linear && (t === 1 || t === introMonths + 1)) {
+          scheduled = firstAnnuityPrincipal(balance, rate, term - t + 1);
         }
         b.interestPaid = balance * rate / 12;
-        const scheduled = linear ? fixedPrincipal : Math.max(0, payment - b.interestPaid);
         b.principalPaid = t === term ? balance : cappedPrincipal(balance, scheduled);
         b.extraPrincipal = cappedPrincipal(balance - b.principalPaid, mortgage.extraMonthlyPrincipal + (extras.get(t) ?? 0));
         b.mortgagePayment = b.principalPaid + b.interestPaid;
+        // The fall in interest becomes additional principal at the next fixed payment.
+        if (!linear) scheduled += (b.principalPaid + b.extraPrincipal) * rate / 12;
         b.pmiPaid = pmi(balance, homeValue);
       }
       if (scenario.kind === 'rent') {

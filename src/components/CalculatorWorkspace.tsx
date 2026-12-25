@@ -147,7 +147,7 @@ export function CalculatorWorkspace({ input, onChange, snapshot, error, selected
         {children}
       </div>
     </div>
-    {selected && <ScenarioEditor key={selected.id} scenario={selected} name={displayNames(selected.enabled ? included : scenarios)[selected.id]}
+    {selected && <ScenarioEditor result={current ? snapshot?.result : undefined} key={selected.id} scenario={selected} name={displayNames(selected.enabled ? included : scenarios)[selected.id]}
       locks={input.lockedTerms} onToggleLock={toggleLock} canLock={!error}
       properties={properties} index={visibleIndex} count={included.length}
       onChange={updateScenario} onClose={closeEditor} onMove={move} onDuplicate={() => add(selected.kind, selected)}

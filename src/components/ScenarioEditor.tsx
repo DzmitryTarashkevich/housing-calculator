@@ -2,7 +2,9 @@ import { useContext, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, ArrowUpRight, Copy, Ellipsis, Pencil, Plus, X } from 'lucide-react';
 import type { TermKey } from '../logic/lockedTerms';
 import { displayNames, scenarioColor, TERM_LABELS } from '../config/constants';
-import type { PropertyId, PropertyInputs, Scenario } from '../models/types';
+import { costAtStart } from '../logic/comparison';
+import { formatMoney } from '../utils/helpers';
+import type { PropertyId, PropertyInputs, Scenario, SimulationResult } from '../models/types';
 import { TermLock, type TermControls } from './TermLocks';
 import { Field, Input } from './ui/Input';
 import { Modal } from './ui/Modal';
@@ -12,6 +14,7 @@ import { action, fieldRow, fields, rowAction, select } from './ui/settingsFields
 
 interface ScenarioEditorProps extends TermControls {
   scenario: Scenario;
+  result?: SimulationResult;
   name: string;
   properties: PropertyInputs[];
   index: number;
@@ -62,11 +65,11 @@ function offerFields(s: Scenario, scope: string, update: (next: Scenario) => voi
   const extras = s.lumpSumPrepayments;
   const setExtras = (lumpSumPrepayments: typeof extras) => update({ ...s, lumpSumPrepayments });
   return {
-    terms: <div className="form-grid max-w-md min-[440px]:grid-cols-2" role="group" aria-label="Loan terms">
+    terms: <div className="form-grid min-[440px]:grid-cols-2" role="group" aria-label="Loan terms">
       {field('mortgageRateNominal', 'Interest Rate', '%/yr', 'Nominal annual rate after the introductory period or from month one.')}
       {field('mortgageTermYears', 'Term', 'years', 'Contractual loan length, independent of the comparison horizon.')}
       {field('downPaymentPct', 'Down Payment', '%', 'Percentage paid upfront. The balance is borrowed.')}
-      <Field id={`${scope}-paymentType`} label="Payment Type" labelAction={<TermLock term="paymentType" {...controls} />} className="w-full max-w-52">
+      <Field id={`${scope}-paymentType`} label="Payment Type" labelAction={<TermLock term="paymentType" {...controls} />} className="w-full">
         <select id={`${scope}-paymentType`} className={`${select} disabled:bg-accent-soft disabled:text-accent`}
           disabled={controls.locks?.paymentType !== undefined} value={controls.locks?.paymentType ?? s.paymentType}
           onChange={e => update({ ...s, paymentType: e.target.value === 'linear' ? 'linear' : 'annuity' })}>
@@ -93,7 +96,7 @@ function offerFields(s: Scenario, scope: string, update: (next: Scenario) => voi
             </div>
           </div>;
         })}
-        <button className={action} onClick={() => setExtras([...extras, { monthIndex: 1, amount: 0 }])}>Add prepayment</button>
+        <button className={action} onClick={() => setExtras([...extras, { monthIndex: 1, amount: 0 }])}><Plus size={14} aria-hidden="true"/>Add prepayment</button>
       </section>
       <section className="space-y-2 border-t border-edge pt-3" aria-labelledby={`${scope}-intro`}>
         <h3 id={`${scope}-intro`} className="text-sm font-semibold">Introductory rate</h3>
@@ -105,7 +108,7 @@ function offerFields(s: Scenario, scope: string, update: (next: Scenario) => voi
       <section className="space-y-2 border-t border-edge pt-3" aria-labelledby={`${scope}-insurance`}>
         <h3 id={`${scope}-insurance`} className="text-sm font-semibold">Insurance</h3>
         {field('ownerInsuranceYear', 'Property Insurance', 'PLN/yr', 'Annual property premium charged monthly, indexed by CPI. Continues after payoff.')}
-        <label className="flex gap-2 text-sm"><input type="checkbox" checked={s.pmiEnabled}
+        <label className="flex min-h-6 cursor-pointer items-center gap-2 text-sm"><input type="checkbox" checked={s.pmiEnabled}
           onChange={e => update({ ...s, pmiEnabled: e.target.checked })} />PMI (Mortgage Insurance)</label>
         {s.pmiEnabled && <div className={fieldRow}>
           {field('pmiRateAnnual', 'PMI Rate', '%/yr', 'Annual premium on the outstanding loan.')}
@@ -116,10 +119,31 @@ function offerFields(s: Scenario, scope: string, update: (next: Scenario) => voi
   };
 }
 
-export function ScenarioEditor({ scenario: s, name, properties, index, count, onChange, onClose, onDuplicate, onMove, onEditProperty, onAddProperty, ...controls }: ScenarioEditorProps) {
+function EditorPreview({ result, id }: { result?: SimulationResult; id: string }) {
+  if (!result) return <p role="status" className="text-xs text-muted">Updating preview…</p>;
+  const state = result.availability[id];
+  const metrics = [
+    ['At signing', costAtStart(result, id)],
+    ['First month', result.scenarios[id]?.cashFlow[1]],
+    [`Net worth · yr ${result.horizonMonths / 12}`, result.metrics.finalNetWorth[id]],
+  ] as const;
+  return <div role="status" aria-label="Scenario preview" className="min-w-0 flex-1 text-xs text-muted">
+    {state?.status === 'insufficient' || state?.status === 'shortfall'
+      ? <p className="font-medium text-caution">{state.status === 'shortfall' ? `Stopped in month ${state.month}` : 'Not enough savings'}. Short by {formatMoney(state.missing)} of {formatMoney(state.required)} {state.status === 'shortfall' ? 'due' : 'upfront'}.</p>
+      : <dl className="grid gap-1 min-[440px]:grid-cols-3">
+        {metrics.map(([label, amount]) => <div key={label} className="flex flex-wrap justify-between min-[440px]:block">
+          <dt>{label}</dt>
+          <dd className="font-semibold text-ink tabular-nums [overflow-wrap:anywhere] min-[440px]:mt-1">{amount === undefined ? '—' : formatMoney(amount)}</dd>
+        </div>)}
+      </dl>}
+  </div>;
+}
+
+export function ScenarioEditor({ result, scenario: s, name, properties, index, count, onChange, onClose, onDuplicate, onMove, onEditProperty, onAddProperty, ...controls }: ScenarioEditorProps) {
   const error = useContext(InputIssueContext);
   const [renaming, setRenaming] = useState(!s.name.trim());
   const scope = `scenario-${s.id}`;
+  const ownIssue = error?.scenarioId === s.id && error.field.startsWith(scope + '-');
   const propertyField = `${scope}-propertyId`;
   const propertyIssue = useFieldIssue(propertyField);
   const property = s.kind === 'rent' ? undefined : properties.find(p => p.id === s.propertyId);
@@ -159,12 +183,12 @@ export function ScenarioEditor({ scenario: s, name, properties, index, count, on
       </div>
     </header>
     <div className="form-scroll min-h-0 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5">
-      {s.enabled && s.kind !== 'cash' && <p className="text-xs text-muted">
+      {s.enabled && s.kind !== 'cash' && <p className="text-xs leading-5 text-muted">
         Lock terms for all {s.kind === 'mortgage' ? 'mortgages' : 'rentals'}. Unlock to restore each offer’s values.
       </p>}
       {s.enabled ? terms : <p className="text-sm text-muted">Use Add scenario to bring this scenario back and edit its financial terms.</p>}
-      {s.kind !== 'rent' && <div className="form-grid grid-cols-[minmax(0,13rem)_auto] justify-start gap-x-2">
-        <Field id={propertyField} label="Property" note={propertyIssue
+      {s.kind !== 'rent' && <div className="form-grid items-start justify-start gap-x-2 min-[440px]:grid-cols-[minmax(0,13rem)_auto]">
+        <Field id={propertyField} label="Property" tooltip="All offers linked to the same property share its price and costs. Use Property actions to copy it for this offer." note={propertyIssue
           && <p id={`${propertyField}-error`} role="alert" className="text-xs text-danger [overflow-wrap:anywhere]">{propertyIssue}</p>}>
           <select id={propertyField} className={`${select}${propertyIssue ? ' field-invalid' : ''}`} value={s.propertyId}
             aria-invalid={Boolean(propertyIssue)} aria-describedby={propertyIssue ? `${propertyField}-error` : undefined}
@@ -189,20 +213,36 @@ export function ScenarioEditor({ scenario: s, name, properties, index, count, on
           </div>
         </div>
       </div>}
+      {property && Number.isFinite(property.propertyPrice) && <p className="-mt-3 text-xs text-muted [overflow-wrap:anywhere]">
+        {formatMoney(property.propertyPrice)}{property.locationLabel && ` · ${property.locationLabel}`}
+        {property.moveInDelayMonths > 0 && ` · Temporary rent for ${property.moveInDelayMonths} mo`}
+      </p>}
       {s.enabled && <SettingsDisclosure title="Advanced" className="rounded-lg border border-edge">
         {details}
         <section className={`space-y-2${details ? ' border-t border-edge pt-3' : ''}`} aria-labelledby={`${scope}-investing`}>
           <h3 id={`${scope}-investing`} className="text-sm font-semibold">Investing</h3>
-          <p className="text-xs text-muted">This lock applies to every scenario, including rentals and cash purchases.</p>
+          <p className="text-xs text-muted">Only the invested share of any surplus counts toward net worth. Lock this share across all scenarios.</p>
           {fields(scope, s, onChange, numericLocks(controls))('investmentDiscipline', 'Investment Discipline', '%',
             'Share of positive monthly surplus invested. Deficits always draw the full amount from the portfolio.')}
         </section>
       </SettingsDisclosure>}
     </div>
-    <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-edge bg-soft px-4 py-3 sm:px-5">
-      {error
-        ? <p className="text-xs text-caution [overflow-wrap:anywhere]" role="status">{error.message}</p>
-        : <p className="text-xs text-muted">Changes apply automatically when valid.</p>}
+    <footer className="flex min-h-20 shrink-0 items-center justify-between gap-3 border-t border-edge bg-soft px-4 py-3 sm:px-5">
+      <div className="min-w-0 flex-1">
+        {error ? <div className="text-xs text-caution [overflow-wrap:anywhere]">
+          {ownIssue
+            ? <button className="min-h-7 cursor-pointer font-medium underline underline-offset-2" onClick={() => {
+              const field = document.getElementById(error.field);
+              const group = field?.closest('details');
+              if (group) group.open = true;
+              field?.focus();
+            }}>Review highlighted field to update preview</button>
+            : <p role="status">{error.message}</p>}
+        </div> : <>
+          <EditorPreview id={s.id} result={result} />
+          <p className="mt-1 text-xs text-muted">Changes apply automatically when valid.</p>
+        </>}
+      </div>
       <button className="control control-primary shrink-0" onClick={onClose}>Done</button>
     </footer>
   </Modal>;

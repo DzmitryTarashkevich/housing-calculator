@@ -79,6 +79,18 @@ describe('payment conservation', () => {
     expect(s.breakdown[43]).toMatchObject({ mortgagePayment: 0, principalPaid: 0, extraPrincipal: 0 });
   });
 
+  it('preserves the level payment when interest consumes almost all of the first payment', () => {
+    const x = baseline();
+    x.horizonYears = 30;
+    Object.assign(x.user, { initialSavings: 12000000, monthlyNetIncome: 1000000 });
+    x.property.propertyPrice = 20000000;
+    Object.assign(x.mortgage, { mortgageRateNominal: 1, mortgageTermYears: 30 });
+    const loan = runSimulation(x).scenarios.mortgage!;
+    const expected = 10000000 / 12 / (1 - (1 + 1 / 12) ** -360);
+    expect(loan.breakdown[360].mortgagePayment).toBeCloseTo(expected, 2);
+    expect(loan.mortgageBalance[360]).toBe(0);
+  });
+
   it('keeps the annuity near the zero-rate payment for a tiny positive rate', () => {
     const x = baseline();
     x.mortgage.mortgageRateNominal = 2e-15;

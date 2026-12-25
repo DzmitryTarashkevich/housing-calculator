@@ -276,18 +276,18 @@ function App({ initialInput = POLAND_DEFAULTS }: { initialInput?: SimulationInpu
             onResetCancel: () => setResetStep(undo.current ? 'undo' : 'idle'),
             onUndo: undoReset,
           }}>
-          {result && result.historyLength > 0 && <section aria-labelledby="timeline-title" className="work-panel space-y-5 p-4 sm:p-5">
+          {result && result.historyLength > 0 && <section aria-labelledby="timeline-title" className="work-panel space-y-3 p-4 sm:px-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 id="timeline-title" className="text-base font-semibold">Timeline Analysis</h2>
-              <div className="flex items-center gap-1 rounded-lg bg-soft p-1">
+              <div role="group" aria-label="Timeline scale" className="segments">
                 {(['year', 'month'] as const).map(unit =>
                   <button key={unit} onClick={() => setTimeUnit(unit)} aria-pressed={timeUnit === unit}
-                    className="control control-quiet aria-pressed:bg-panel aria-pressed:text-ink aria-pressed:shadow-xs">
+                    className="segment">
                     {unit === 'year' ? 'Years' : 'Months'}
                   </button>)}
               </div>
             </div>
-            {error && <p className="text-sm text-caution">Previous results. Fix the highlighted field to update the timeline.</p>}
+            {pending && <p className="text-sm text-caution">Previous results. {error ? 'Fix the highlighted field to update the timeline.' : 'Updating timeline…'}</p>}
             {result.historyLength > 1 && <Charts result={result} timeUnit={timeUnit} />}
             <DetailedTable result={result} timeUnit={timeUnit} exportDisabled={pending} />
           </section>}

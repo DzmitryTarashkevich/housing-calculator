@@ -33,9 +33,9 @@ export function ScenarioAvailability({ name, scenario, state, goTo }: ScenarioAv
       <p>{formatMoney(state.missing)} short of {formatMoney(state.required)} {stopped ? 'due' : 'upfront'}.</p>
       <p>{stopped ? monthlyHint[kind] : upfrontHint[kind]}</p>
       <div className="flex flex-wrap gap-x-2 gap-y-1">
-        <button className="cursor-pointer font-medium underline underline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+        <button className="min-h-6 cursor-pointer font-medium underline underline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
           disabled={!goTo} onClick={() => goTo?.('common-initialSavings')}>Review savings</button>
-        <button className="cursor-pointer font-medium underline underline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+        <button className="min-h-6 cursor-pointer font-medium underline underline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
           disabled={!goTo} onClick={() => goTo?.(field, target)}>Review {label}</button>
       </div>
     </div>

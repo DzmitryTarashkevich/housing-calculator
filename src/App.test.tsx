@@ -986,3 +986,95 @@ it('flags a conflicting introductory period and allows unlocking immediately', (
   openScenario('Mortgage');
   expect(field('Intro Period').value).toBe('6');
 });
+
+it('explains the same gap from the comparison, both sides and the month control', () => {
+  resetDemo();
+  settle();
+  expect(byText('th', 'At signing').parentElement?.textContent).toContain(formatMoney(138000));
+  expect(byText('th', 'First month').parentElement?.textContent).toContain(formatMoney(3010));
+  expect(byLabel('Help: Home Equity')).toBeUndefined();
+  click(byText('button', 'Show capital & costs'));
+  expect(byLabel('Help: Home Equity')).toBeTruthy();
+  click(byText('button', 'Compare two'));
+  const modal = byLabel('Compare two');
+  expect(modal.textContent).toContain('Mortgage leads by ' + formatMoney(88515.06));
+  click(byText('button', 'Month 53 · Mortgage takes the lead'));
+  const slider = byLabel('Comparison month') as HTMLInputElement;
+  expect(slider.value).toBe('53');
+  edit(slider, '52');
+  expect(modal.textContent).toContain('Rent leads by ' + formatMoney(453.89));
+  click(byLabel('Swap scenarios'));
+  expect(slider.value).toBe('52');
+  expect(modal.textContent).toContain('+' + formatMoney(453.89));
+  click(byText('button', 'Month 60 · Sale tax drops to zero for Mortgage'));
+  expect(slider.value).toBe('60');
+  click(byLabel('Close comparison'));
+  expect(document.querySelector('dialog')).toBeNull();
+});
+
+it('never shows the previous estimate as a preview of invalid or pending terms', () => {
+  resetDemo();
+  settle();
+  openScenario('Rent');
+  expect(byLabel('Scenario preview').textContent).toContain(formatMoney(3010));
+  edit('Rent', '-1');
+  expect(byLabel('Scenario preview')).toBeUndefined();
+  click(byText('button', 'Review highlighted field to update preview'));
+  expect(document.activeElement).toBe(field('Rent'));
+  edit('Rent', '3100');
+  expect(byLabel('Scenario preview')).toBeUndefined();
+  settle();
+  expect(byLabel('Scenario preview').textContent).toContain(formatMoney(3110));
+  closeScenario();
+  edit('Savings', '1000');
+  settle();
+  expect(byText('button', 'Compare two')).toBeUndefined();
+  expect(byText('th', 'First month').parentElement?.textContent).toBe('First month——');
+});
+
+it('uses a single keyboard entry to explore the timeline and opens a persistent cell breakdown', () => {
+  const table = container.querySelectorAll('table')[1];
+  expect(table.querySelectorAll('td[tabindex="0"]')).toHaveLength(1);
+  const first = table.tBodies[0].rows[0].cells[1];
+  const next = table.tBodies[0].rows[1].cells[1];
+  const press = (key: string) => act(() => {
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key }));
+  });
+  act(() => first.focus());
+  press('ArrowDown');
+  expect(document.activeElement).toBe(next);
+  act(() => first.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })));
+  expect(document.querySelector('[role="tooltip"]')?.textContent).toContain('Year 1');
+  press('Escape');
+  expect(document.querySelector('[role="tooltip"]')).toBeNull();
+  press('Enter');
+  expect(document.querySelector('dialog')?.textContent).toContain('Opening Net Worth');
+  click(byLabel('Close breakdown'));
+  expect(document.activeElement).toBe(next);
+});
+
+it('dismisses hover help on Escape without moving the current input focus', () => {
+  act(() => field('Savings').focus());
+  const hover = new Event('pointerover', { bubbles: true });
+  Object.defineProperty(hover, 'pointerType', { value: 'mouse' });
+  act(() => { byLabel('Help: Monthly Income').dispatchEvent(hover); });
+  expect(document.querySelector('[role="tooltip"]')).toBeTruthy();
+  act(() => { field('Savings').dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Escape' })); });
+  expect(document.querySelector('[role="tooltip"]')).toBeNull();
+  expect(document.activeElement).toBe(field('Savings'));
+});
+
+it('shows opening and closing balances once at the two ends of a cumulative period', async () => {
+  resetDemo();
+  settle();
+  await clickAndLoadDetails(byLabel('Breakdown for Mortgage'));
+  click(byText('button', 'Cumulative'));
+  click(byLabel('Next period'));
+  const start = inspectStep('Start Net Worth').tBodies[0];
+  expect(start.rows).toHaveLength(1);
+  expect(start.rows[0].cells[0].textContent).toBe('0');
+  expect(start.rows[0].cells[4].textContent).toBe(formatMoney(150000));
+  const end = inspectStep('End Net Worth').tBodies[0];
+  expect(end.rows).toHaveLength(1);
+  expect(end.rows[0].cells[0].textContent).toBe('24');
+});

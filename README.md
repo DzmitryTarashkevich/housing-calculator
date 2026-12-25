@@ -12,6 +12,12 @@ Open the pencil next to a scenario and click the lock beside a value. For exampl
 
 The **×** in a column removes the offer from the comparison. **Add scenario** lets you bring it back, permanently delete it after confirmation, or create a new offer.
 
+Compare the cash needed **At signing** with your savings. **First month** shows the housing payment and how much goes into or comes out of the portfolio. Payments can change later.
+
+**Compare two** explains the net worth gap. Move the month slider or select a change of lead to see how much each factor contributes. If a scenario runs out of money, the comparison ends at the last month both could pay.
+
+Use **Breakdown** beside a net worth amount to check one offer. Select a period, then a step below the chart to see its calculation. In the timeline table, use the arrow keys to move and Enter to inspect a value.
+
 ## Run locally
 
 Verified with Node 26.15.0 and npm 11.21.3. `.node-version` pins that Node release, and `package.json` accepts the Node 26 line. Vite 8 itself allows a wider range; other Node versions were not checked. Install from the lockfile:

@@ -38,11 +38,11 @@ export const Input: React.FC<InputProps> = ({ label, labelAction, suffix, helpTe
   const id = props.id ?? generated;
   const issue = useFieldIssue(id);
   const empty = typeof value === 'number' && !Number.isFinite(value);
-  const describedBy = [props['aria-describedby'], issue && `${id}-error`, helpText && `${id}-help`].filter(Boolean).join(' ');
+  const describedBy = [props['aria-describedby'], issue && `${id}-error`, !issue && suffix && `${id}-unit`, helpText && `${id}-help`].filter(Boolean).join(' ');
   const indicatorColors = {
-    safe: 'border-green-500 ring-green-500',
-    moderate: 'border-yellow-500 ring-yellow-500',
-    risky: 'border-red-500 ring-red-500',
+    safe: 'border-positive',
+    moderate: 'border-caution',
+    risky: 'border-danger',
   };
 
   const borderClass = props.readOnly ? 'bg-accent-soft text-accent' : issue || empty ? 'field-invalid' : indicator ? indicatorColors[indicator] : '';
@@ -62,7 +62,7 @@ export const Input: React.FC<InputProps> = ({ label, labelAction, suffix, helpTe
           className={`min-w-0 flex-1 rounded-md bg-transparent py-1.5 pl-2.5 text-sm tabular-nums focus:outline-none ${suffix ? 'pr-1' : 'pr-2.5'}`}
         />
         {suffix && (
-          <span className="pointer-events-none shrink-0 pr-2 text-xs text-muted">
+          <span id={`${id}-unit`} className="pointer-events-none shrink-0 pr-2 text-xs text-muted">
             {suffix}
           </span>
         )}

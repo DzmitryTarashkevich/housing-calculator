@@ -1,12 +1,12 @@
 import { effectiveScenario } from '../logic/lockedTerms';
 import { useMemo, useState } from 'react';
-import { X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { XAxis, YAxis, CartesianGrid, ResponsiveContainer, ComposedChart, Bar, Line, ReferenceLine, Cell, Tooltip } from 'recharts';
 import type {
   Granularity, PeriodComponent, PeriodGroup, PeriodMode, Scenario, ScenarioId, ScenarioTimeSeries, SimulationInput, SimulationResult,
 } from '../models/types';
 import { aggregatePeriodSnapshots } from '../logic/engine';
-import { formatCurrencyShort, formatMoney, formatRate } from '../utils/helpers';
+import { formatCurrencyShort, formatMoney, formatRate, timelineLabel } from '../utils/helpers';
 import { displayNames, scenarioColor, PERIOD_COLORS } from '../config/constants';
 import { periodLabel, labels } from '../config/tooltipFormulas';
 import { PeriodBreakdown } from './PeriodBreakdown';
@@ -17,9 +17,10 @@ interface ScenarioDeepDiveProps {
   result: SimulationResult;
   input: SimulationInput;
   initialScenario: ScenarioId;
+  previous?: boolean;
 }
 
-const toggleStyle = 'control control-quiet aria-pressed:bg-accent-soft aria-pressed:text-accent';
+const toggleStyle = 'segment';
 
 function Parameters({ series: s, input, result, scenario }: Pick<ScenarioDeepDiveProps, 'input' | 'result'> & { series: ScenarioTimeSeries; scenario: Scenario }) {
   const { macro, tax } = input;
@@ -54,6 +55,7 @@ function Parameters({ series: s, input, result, scenario }: Pick<ScenarioDeepDiv
     values.CPI = `${formatRate(macro.cpiAnnual)} · from month 13`;
     values.Maintenance = property.maintenance.points.map(pt => `${pt.ageYears}y: ${formatRate(pt.annualRate)}`).join(', ') || 'None';
   } else if (scenario.kind === 'rent') {
+    values['Deposit / Agent Fee'] = `${scenario.rentDepositMonths} / ${scenario.rentAgentFeeMonths} months of rent`;
     values['Deposit Return'] = formatRate(scenario.depositReturnRate);
     values['Renter Insurance'] = `${formatMoney(scenario.renterInsuranceYear)}/year · fixed`;
   }
@@ -77,21 +79,21 @@ function Parameters({ series: s, input, result, scenario }: Pick<ScenarioDeepDiv
   } else if (scenario.kind === 'cash') values['Cash Discount'] = formatRate(scenario.cashDiscountPct);
 
   return (
-    <section className="border-t dark:border-gray-700 pt-4">
-      <h3 className="font-semibold mb-2">Parameters Used in Calculation</h3>
-      <div className="grid gap-x-6 gap-y-2 sm:grid-cols-2 text-sm">
+    <details className="border-t border-edge pt-3">
+      <summary className="cursor-pointer py-1.5 text-sm font-semibold">Parameters Used in Calculation</summary>
+      <div className="mt-2 grid gap-x-6 sm:grid-cols-2 text-[0.8125rem]">
         {Object.entries(values).map(([label, value]) => (
-          <div key={label} className="flex justify-between gap-2">
-            <span className="text-gray-600 dark:text-gray-300">{label}</span>
+          <div key={label} className="flex justify-between gap-2 border-b border-edge py-1.5">
+            <span className="text-muted">{label}</span>
             <span className="text-right">{value}</span>
           </div>
         ))}
       </div>
-    </section>
+    </details>
   );
 }
 
-export function ScenarioDeepDive({ onClose, result, input, initialScenario }: ScenarioDeepDiveProps) {
+export function ScenarioDeepDive({ previous, onClose, result, input, initialScenario }: ScenarioDeepDiveProps) {
   const [selected, setSelected] = useState(initialScenario);
   const [index, setIndex] = useState(0);
   const [mode, setMode] = useState<PeriodMode>('period');
@@ -121,55 +123,56 @@ export function ScenarioDeepDive({ onClose, result, input, initialScenario }: Sc
   const components = Object.keys(values[0] ?? {}).filter(key => values.some(row => row[key] !== 0)) as PeriodComponent[];
 
   return (
-    <Modal title="Scenario Deep Dive" className="max-w-5xl overflow-hidden" onClose={onClose}>
-      <div className="max-h-[90dvh] flex flex-col">
-        <header className="flex items-start justify-between gap-2 border-b border-edge p-4">
-          <div className="flex gap-3 items-center flex-wrap">
-            <h2 className="text-xl font-bold">Scenario Deep Dive</h2>
-            <div className="max-h-28 overflow-auto rounded-lg bg-soft p-1">
-              {available.map(key => <button key={key} className={toggleStyle} aria-pressed={key === id}
-                onClick={() => { setSelected(key); setIndex(0); }}>{names[key]}</button>)}
+    <Modal title="Scenario Deep Dive" className="max-w-5xl overflow-hidden [overflow-wrap:anywhere]" onClose={onClose}>
+      <div className="flex max-h-[92dvh] flex-col">
+        <header className="dialog-heading">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <h2 className="text-lg font-semibold">Scenario Deep Dive</h2>
+            <div role="group" aria-label="Scenario" className="segments max-h-24 overflow-auto">
+              {available.map(key => <button key={key} className="segment max-w-48" aria-pressed={key === id} title={names[key]}
+                onClick={() => { setSelected(key); setIndex(0); }}><span aria-hidden="true" className="mr-1.5 size-2 shrink-0 rounded-full" style={{ background: scenarioColor(key) }}/><span className="truncate">{names[key]}</span></button>)}
             </div>
           </div>
           <button onClick={onClose} aria-label="Close scenario details" className="control control-quiet"><X size={20} aria-hidden="true" /></button>
         </header>
-        <div className="overflow-y-auto p-4 sm:p-6 space-y-5">
+        <div className="form-scroll space-y-3 overflow-y-auto overscroll-contain p-4 sm:px-5">
+          {previous && <p className="text-sm text-caution">Previous results. These figures use the last valid inputs.</p>}
           {state.status === 'shortfall' && <p className="text-sm text-caution">
             {last === 0 ? 'No monthly payments were covered. Showing initial balances only.' : `Paid through month ${last}.`}
-            {' '}Stopped in month {state.month}: {formatMoney(state.missing)} short. Excluded from the final comparison.
+            {' '}Stopped in month {state.month} with a shortfall of {formatMoney(state.missing)}. Excluded from the final comparison.
           </p>}
           <div>
-            <h3 className="text-sm mb-2 font-semibold">{last ? `Balances at month ${last}` : 'Initial balances'}</h3>
-            <dl className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <h3 className="eyebrow mb-2">{last ? `${state.status === 'complete' ? 'At horizon' : 'Last funded month'} · month ${last}` : 'Initial balances'}</h3>
+            <dl className="grid grid-cols-2 overflow-hidden rounded-lg border border-edge bg-soft md:grid-cols-4">
               {Object.entries(cards).map(([label, value]) => (
-                <div key={label} className="p-3 rounded-lg" style={{ background: `color-mix(in srgb, ${scenarioColor(id)} 10%, transparent)` }}>
-                  <dt className="text-xs mb-1">{label}</dt>
+                <div key={label} className="px-3 py-2 first:bg-accent-soft first:text-accent">
+                  <dt className="mb-0.5 text-xs text-muted">{label}</dt>
                   <dd className="font-semibold tabular-nums">{formatMoney(value)}</dd>
                 </div>
               ))}
             </dl>
           </div>
-          <details className="text-sm" open={!last}>
-            <summary className="cursor-pointer font-medium">Start · Net Worth {formatMoney(s.netWorth[0])}</summary>
+          <details className="space-y-1 text-[0.8125rem] leading-5 text-muted" open={!last}>
+            <summary className="min-h-6 cursor-pointer font-medium text-accent">Start · Net Worth {formatMoney(s.netWorth[0])}</summary>
             <p>Savings {formatMoney(b.portfolioStart)}. {owner
-              ? `${s.mortgageBalance[0] ? 'Down payment' : 'Purchase price'} ${formatMoney(b.downPayment)}; purchase fees ${formatMoney(b.buyClosingCosts)}.`
-              : `Deposit paid ${formatMoney(b.depositPaid)}; agent fee ${formatMoney(b.agentFee)}.`} Remaining portfolio {formatMoney(s.portfolioValue[0])}.</p>
+              ? `${s.mortgageBalance[0] ? 'Down payment' : 'Purchase price'} ${formatMoney(b.downPayment)}. Purchase fees ${formatMoney(b.buyClosingCosts)}.`
+              : `Deposit paid ${formatMoney(b.depositPaid)}. Agent fee ${formatMoney(b.agentFee)}.`} Remaining portfolio {formatMoney(s.portfolioValue[0])}.</p>
             <p>{owner
-              ? `Home equity ${formatMoney(s.equity[0])}: market value ${formatMoney(s.homeValue[0])} less debt ${formatMoney(s.mortgageBalance[0])}, selling costs ${formatMoney(b.sellClosingCosts)} and sale tax ${formatMoney(b.capitalGainsTax)}.`
+              ? `Home equity ${formatMoney(s.equity[0])} from a market value of ${formatMoney(s.homeValue[0])} less debt ${formatMoney(s.mortgageBalance[0])}, selling costs ${formatMoney(b.sellClosingCosts)} and sale tax ${formatMoney(b.capitalGainsTax)}.`
               : `Recoverable Deposit ${formatMoney(s.depositAsset[0])} counts once from the start. It is not available to pay rent.`}</p>
           </details>
 
           {p && <>
-            <div className="flex gap-2 flex-wrap justify-between">
-              <div>
+            <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-edge pt-3">
+              <div className="segments" role="group" aria-label="Metric">
                 <button className={toggleStyle} aria-pressed={group === 'changes'} onClick={() => setGroup('changes')}>Net Worth</button>
                 <button className={toggleStyle} aria-pressed={group === 'payments'} onClick={() => setGroup('payments')}>Cash Flow</button>
               </div>
-              <div>
+              <div className="segments" role="group" aria-label="Accumulation">
                 <button className={toggleStyle} aria-pressed={mode === 'period'} onClick={() => setMode('period')}>Per Period</button>
                 <button className={toggleStyle} aria-pressed={mode === 'cumulative'} onClick={() => setMode('cumulative')}>Cumulative</button>
               </div>
-              <div>
+              <div className="segments" role="group" aria-label="Period length">
                 <button className={toggleStyle} aria-pressed={granularity === 'yearly'} onClick={() => { setGranularity('yearly'); setIndex(0); }}>Yearly</button>
                 <button className={toggleStyle} aria-pressed={granularity === 'monthly'} onClick={() => { setGranularity('monthly'); setIndex(0); }}>Monthly</button>
               </div>
@@ -177,21 +180,28 @@ export function ScenarioDeepDive({ onClose, result, input, initialScenario }: Sc
             <div>
               <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                 <h3 className="font-semibold">{labels[total]} · {mode === 'period' ? 'per period' : 'since start'}</h3>
-                <select value={p.monthEnd} aria-label="Selected period" className="field-control px-2.5 text-sm"
-                  onChange={e => setIndex(e.currentTarget.selectedIndex)}>
-                  {periods.map(row => <option key={row.monthEnd} value={row.monthEnd}>{row.label}</option>)}
-                </select>
+                <div className="flex min-w-0 items-center gap-1">
+                  <button className="control control-secondary size-9 px-1" aria-label="Previous period" disabled={!index}
+                    onClick={() => setIndex(index - 1)}><ChevronLeft size={16}/></button>
+                  <select value={p.monthEnd} aria-label="Selected period" className="field-control min-w-0 px-2 text-sm"
+                    onChange={e => setIndex(e.currentTarget.selectedIndex)}>
+                    {periods.map(row => <option key={row.monthEnd} value={row.monthEnd}>{row.label}</option>)}
+                  </select>
+                  <button className="control control-secondary size-9 px-1" aria-label="Next period" disabled={index >= periods.length - 1}
+                    onClick={() => setIndex(index + 1)}><ChevronRight size={16}/></button>
+                </div>
               </div>
-              <div className="h-64 text-xs">
+              <div className="h-52 text-xs">
                 <ResponsiveContainer width="100%" height="100%">
                   <ComposedChart data={periods} stackOffset="sign" margin={{ top: 10, right: 15 }}>
-                    <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
-                    <XAxis dataKey="label" interval="preserveStartEnd" minTickGap={18} />
-                    <YAxis tickFormatter={formatCurrencyShort} />
-                    <ReferenceLine y={0} stroke="#94a3b8" />
-                    <Tooltip content={({ active, label, payload }) => active && payload.length ? (
+                    <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="var(--app-edge)" />
+                    <XAxis dataKey="monthEnd" interval="preserveStartEnd" minTickGap={18} stroke="var(--app-muted)"
+                      tickFormatter={end => timelineLabel(end, granularity === 'yearly' ? 'year' : 'month')} />
+                    <YAxis width={48} stroke="var(--app-muted)" tickFormatter={formatCurrencyShort} />
+                    <ReferenceLine y={0} stroke="var(--app-muted)" />
+                    <Tooltip cursor={{ fill: 'var(--app-soft)' }} content={({ active, label, payload }) => active && payload.length ? (
                       <div className="work-panel p-3 shadow-lg">
-                        <strong>{label}</strong>
+                        <strong>{periods.find(row => row.monthEnd === label)?.label}</strong>
                         {payload.map(item => <div className="flex justify-between gap-3" key={String(item.dataKey)}>
                           <span>{item.name}</span><span>{formatMoney(Number(item.value))}</span>
                         </div>)}
@@ -200,7 +210,7 @@ export function ScenarioDeepDive({ onClose, result, input, initialScenario }: Sc
                     {components.map(key => (
                       <Bar key={key} dataKey={`${group}.${key}`} name={periodLabel(key, p)} fill={PERIOD_COLORS[key]}
                         stackId="period" isAnimationActive={false} onClick={(_, i) => setIndex(i)} cursor="pointer">
-                        {periods.map(row => <Cell key={row.monthEnd} stroke={row === p ? '#2563eb' : 'none'} strokeWidth={2} />)}
+                        {periods.map(row => <Cell key={row.monthEnd} stroke={row === p ? 'var(--app-ink)' : 'none'} strokeWidth={2} />)}
                       </Bar>
                     ))}
                     <Line type="linear" dataKey={total} name={labels[total]} stroke={PERIOD_COLORS[total]} strokeWidth={2}
@@ -208,7 +218,13 @@ export function ScenarioDeepDive({ onClose, result, input, initialScenario }: Sc
                   </ComposedChart>
                 </ResponsiveContainer>
               </div>
-              <p className="text-xs text-gray-600 dark:text-gray-300">The blue line is the signed total. Select a bar or use the period list.</p>
+              <ul aria-label="Chart legend" className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
+                <li className="inline-flex items-center gap-1.5 font-semibold text-ink"><span className="h-0.5 w-4 bg-ink"/>{labels[total]}</li>
+                {components.map(key => <li key={key} className="inline-flex items-center gap-1.5">
+                  <span className="size-2.5 rounded-xs" style={{ background: PERIOD_COLORS[key] }}/>{periodLabel(key, p)}
+                </li>)}
+              </ul>
+              <p className="mt-2 text-xs text-muted">Select a bar or use the arrows to inspect a period. {group === 'changes' ? 'The line shows the net change in wealth.' : 'The line shows total housing payments as negative amounts.'}</p>
             </div>
             <PeriodBreakdown key={`${id}-${group}-${granularity}-${mode}`} snapshot={p} mode={mode} group={group} series={s} result={result} input={input} scenario={scenario} />
           </>}

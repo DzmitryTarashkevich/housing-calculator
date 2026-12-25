@@ -25,7 +25,16 @@
     color-scheme: light;
     scrollbar-gutter: stable;
     accent-color: var(--app-action);
-    --app-canvas: #f2f5f9;
+    --app-canvas: #f3f5f9;
+    --input-border: #b7c3d4;
+    --series-1: #305cca;
+    --series-2: #007962;
+    --series-3: #b5580b;
+    --series-4: #873ac3;
+    --series-5: #c33260;
+    --series-6: #067b9b;
+    --series-7: #5c7c12;
+    --series-8: #b7401a;
     --app-panel: #fff;
     --app-soft: #f6f8fc;
     --app-edge: #dce3ed;
@@ -44,6 +53,15 @@
   :root.dark {
     color-scheme: dark;
     --app-canvas: #101725;
+    --input-border: #506079;
+    --series-1: #88afff;
+    --series-2: #4cdab3;
+    --series-3: #ffba68;
+    --series-4: #c3a2ff;
+    --series-5: #ff8aaf;
+    --series-6: #76ddf4;
+    --series-7: #b0db64;
+    --series-8: #ff967a;
     --app-panel: #192233;
     --app-soft: #202b3e;
     --app-edge: #344157;
@@ -67,10 +85,35 @@
 
 @layer components {
   .work-panel {
-    @apply rounded-xl border border-edge bg-panel;
+    @apply rounded-xl border border-edge bg-panel shadow-xs;
+  }
+  .eyebrow {
+    @apply text-[0.6875rem] font-semibold tracking-wider text-muted uppercase;
+  }
+  .dialog-heading {
+    @apply sticky top-0 z-10 flex shrink-0 items-center justify-between gap-2 border-b border-edge bg-panel px-4 py-2.5 sm:px-5;
+  }
+  .segments {
+    @apply inline-flex max-w-full flex-wrap gap-0.5 rounded-lg bg-soft p-0.5;
+  }
+  .segment {
+    @apply inline-flex min-h-8 cursor-pointer items-center justify-center rounded-md px-2.5 text-[0.8125rem] font-medium text-muted hover:text-ink aria-pressed:bg-panel aria-pressed:text-accent aria-pressed:shadow-sm;
+  }
+  .comparison-grid tbody tr:hover {
+    @apply bg-soft;
+  }
+  .comparison-grid tbody td {
+    @apply border-l border-edge;
+  }
+  .comparison-grid tr > th:first-child {
+    @apply bg-panel sm:sticky sm:left-0 sm:z-10;
+  }
+  .comparison-grid tbody tr:hover > th { @apply bg-soft; }
+  .work-panel:focus-visible {
+    outline-offset: -2px;
   }
   .control {
-    @apply inline-flex min-h-8 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2.5 text-xs font-medium
+    @apply inline-flex min-h-8 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2.5 text-[0.8125rem] font-medium
       disabled:cursor-not-allowed disabled:opacity-45;
   }
   .control-primary {
@@ -106,7 +149,7 @@
     @apply text-[0.8125rem] font-medium leading-5 text-ink;
   }
   .field-control {
-    @apply min-h-9 rounded-md border border-edge bg-panel text-ink focus-within:border-accent focus-within:ring-1 focus-within:ring-accent;
+    @apply min-h-9 rounded-md border border-[var(--input-border)] bg-panel text-ink focus-within:border-accent focus-within:ring-1 focus-within:ring-accent;
   }
   .field-invalid {
     @apply border-danger focus-within:border-danger focus-within:ring-danger;
@@ -122,7 +165,7 @@
   margin: 0;
 }
 
-html:has(#scenario-editor[open]) {
+html:has(dialog[open]) {
   overflow: hidden;
 }
 

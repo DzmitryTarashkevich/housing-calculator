@@ -1,3 +1,4 @@
+import { ArrowLeftRight } from 'lucide-react';
 import React from 'react';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, AreaChart, Area, ReferenceLine, ReferenceDot, type TooltipContentProps } from 'recharts';
 import type { SimulationResult, CrossoverPoint } from '../models/types';
@@ -21,7 +22,7 @@ export const Charts: React.FC<ChartsProps> = ({ result, timeUnit }) => {
   const renderTooltip = ({ active, payload, label }: TooltipContentProps) => {
     if (active && payload && payload.length) {
       return (
-        <div className="work-panel p-3 text-sm shadow-lg">
+        <div className="work-panel max-h-52 max-w-64 overflow-auto p-3 text-[0.8125rem] tabular-nums shadow-lg [overflow-wrap:anywhere]">
           <p className="mb-2 font-semibold">
             {timelineLabel(Number(label), timeUnit)}
           </p>
@@ -31,7 +32,7 @@ export const Charts: React.FC<ChartsProps> = ({ result, timeUnit }) => {
                 <span className="flex items-center gap-2">
                   <span aria-hidden="true" className="size-2 rounded-full" style={{ backgroundColor: entry.color }} />{entry.name}:
                 </span>
-                <span className="font-medium tabular-nums">
+                <span className="shrink-0 font-medium tabular-nums">
                   {formatMoney(Number(entry.value ?? 0))}
                 </span>
               </div>
@@ -49,7 +50,7 @@ export const Charts: React.FC<ChartsProps> = ({ result, timeUnit }) => {
     const adjustedY = cy + offset;
     
     return (
-      <g style={{ cursor: 'pointer' }}>
+      <g>
         <title>{events.map(e => `Month ${Math.round(e.year * 12)}: ${names[e.winner]} overtakes ${names[e.loser]}`).join('\n')}</title>
         <circle cx={cx} cy={adjustedY} r={8} fill={color} fillOpacity={0.15} stroke={color} strokeWidth={2} />
         <text x={cx} y={adjustedY + 4} textAnchor="middle" fill={color} fontSize={12} fontWeight="bold">⇄</text>
@@ -60,7 +61,8 @@ export const Charts: React.FC<ChartsProps> = ({ result, timeUnit }) => {
   // Prepare data
   const active = result.scenarioList.map(s => s.id).filter(id => scenarios[id]);
   if (!active.length) return null;
-  const months = timelineMonths(result, timeUnit);
+  const ticks = timelineMonths(result, timeUnit);
+  const months = timelineMonths(result, 'month');
   const data = months.map(t => ({
     month: t,
     series: Object.fromEntries(active.map(id => [id, {
@@ -70,7 +72,7 @@ export const Charts: React.FC<ChartsProps> = ({ result, timeUnit }) => {
   }));
   const maxY = active.reduce((max, id) => Math.max(max, ...months.map(t => scenarios[id]?.netWorth[t] ?? -Infinity)), -Infinity);
   const axis = (
-    <XAxis dataKey="month" type="number" domain={['dataMin', 'dataMax']} ticks={months}
+    <XAxis dataKey="month" type="number" domain={['dataMin', 'dataMax']} ticks={ticks}
       interval="preserveStartEnd" minTickGap={16} tick={tickStyle} axisLine={axisLine} tickLine={axisLine}
       tickFormatter={t => timelineLabel(t, timeUnit)} />
   );
@@ -82,17 +84,29 @@ export const Charts: React.FC<ChartsProps> = ({ result, timeUnit }) => {
     markers.get(month)!.push(event);
   }
 
+  const shifts = metrics.crossovers.map(({year, winner, loser}) =>
+    <li key={JSON.stringify([year, winner, loser])} className="flex items-start gap-1.5 text-[0.8125rem] [overflow-wrap:anywhere]">
+      <ArrowLeftRight size={14} className="mt-0.5 shrink-0 text-accent" aria-hidden="true"/>
+      <span><strong className="font-semibold">Month {Math.round(year * 12)}</strong> · {names[winner]} overtakes {names[loser]}</span>
+    </li>);
   return (
-    <div className="space-y-8" key={active.join(':')}>
+    <div className="space-y-4" key={active.join(':')}>
       {/* Net Worth Chart */}
-      <div>
-        <h4 className="mb-3 text-sm font-semibold">Net Worth Projection</h4>
-        <div className="h-[300px]">
+      <section>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <h3 className="text-sm font-semibold">Net Worth Projection</h3>
+          {shifts.length === 1 && <ul className="rounded-md bg-accent-soft px-2 py-1 text-accent">{shifts}</ul>}
+          {shifts.length > 1 && <details className="min-w-0 rounded-md bg-soft px-2 py-1 text-[0.8125rem]">
+            <summary className="cursor-pointer font-medium text-accent">{shifts.length} changes of lead · first in month {Math.round(metrics.crossovers[0].year * 12)}</summary>
+            <ul className="mt-1 max-h-32 space-y-1 overflow-y-auto">{shifts}</ul>
+          </details>}
+        </div>
+        <div className="h-60">
           <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={data} margin={{ top: 25 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="var(--app-edge)" />
+            <LineChart data={data} margin={{ top: 18, right: 12 }}>
+              <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="var(--app-edge)" />
               {axis}
-              <YAxis domain={['auto', 'auto']} tick={tickStyle} axisLine={axisLine} tickLine={axisLine} tickFormatter={formatCurrencyShort} />
+              <YAxis width={47} domain={['auto', 'auto']} tick={tickStyle} axisLine={axisLine} tickLine={axisLine} tickFormatter={formatCurrencyShort} />
               <Tooltip content={renderTooltip} />
               <Legend itemSorter={null} wrapperStyle={legendStyle} formatter={name => <span className="text-sm text-muted">{name}</span>} />
               
@@ -119,33 +133,33 @@ export const Charts: React.FC<ChartsProps> = ({ result, timeUnit }) => {
 
               {active.map(id => (
                 <Line key={id} type="linear" connectNulls={false} dataKey={`series.${id}.netWorth`} name={names[id]}
-                  stroke={scenarioColor(id)} strokeWidth={2} dot={scenarios[id]?.netWorth.length === 1} />
+                  stroke={scenarioColor(id)} strokeWidth={2.5} isAnimationActive={false} strokeDasharray={active.indexOf(id) % 2 ? '7 3' : undefined} dot={scenarios[id]?.netWorth.length === 1} />
               ))}
             </LineChart>
           </ResponsiveContainer>
         </div>
-      </div>
+      </section>
 
-      {/* Sunk Costs Chart */}
-      <div>
-        <h4 className="mb-3 text-sm font-semibold">Sunk Costs Accumulation</h4>
-        <div className="h-[300px]">
+      <section className="border-y border-edge py-4">
+        <h3 className="text-sm font-semibold">Sunk Costs Accumulation</h3>
+        <p className="mb-2 text-xs leading-5 text-muted">Fees and ongoing costs that build no equity. They already affect net worth. Lower is better for costs alone.</p>
+        <div className="h-52">
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={data}>
-              <CartesianGrid strokeDasharray="3 3" stroke="var(--app-edge)" />
+            <AreaChart data={data} margin={{ top: 8, right: 12 }}>
+              <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="var(--app-edge)" />
               {axis}
-              <YAxis tick={tickStyle} axisLine={axisLine} tickLine={axisLine} tickFormatter={formatCurrencyShort} />
+              <YAxis width={47} tick={tickStyle} axisLine={axisLine} tickLine={axisLine} tickFormatter={formatCurrencyShort} />
               <Tooltip content={renderTooltip} />
               <Legend itemSorter={null} wrapperStyle={legendStyle} formatter={name => <span className="text-sm text-muted">{name}</span>} />
               {active.map(id => {
                 const color = scenarioColor(id);
                 return <Area key={id} type="linear" connectNulls={false} dataKey={`series.${id}.sunk`} name={`${names[id]} Sunk`}
-                  stroke={color} fill={color} fillOpacity={0.1} dot={scenarios[id]?.sunkCosts.length === 1} />;
+                  stroke={color} fill={color} fillOpacity={0.08} strokeWidth={2} isAnimationActive={false} strokeDasharray={active.indexOf(id) % 2 ? '7 3' : undefined} dot={scenarios[id]?.sunkCosts.length === 1} />;
               })}
             </AreaChart>
           </ResponsiveContainer>
         </div>
-      </div>
+      </section>
     </div>
   );
 };

@@ -1,8 +1,8 @@
-import { RotateCcw, SlidersHorizontal, X } from 'lucide-react';
+import { Plus, RotateCcw, SlidersHorizontal, X } from 'lucide-react';
 import type { PropertyInputs, SimulationInput, SimulationResult } from '../models/types';
 import { displayNames } from '../config/constants';
 import { applicableSettings } from '../logic/engine';
-import { formatMoney } from '../utils/helpers';
+import { formatMoney, formatRate } from '../utils/helpers';
 import { Field, Input } from './ui/Input';
 import { SettingsDisclosure } from './ui/SettingsDisclosure';
 import { action, fieldGrid as grid, fields, rowAction, select } from './ui/settingsFields';
@@ -29,7 +29,7 @@ interface InputPanelProps {
 
 const section = 'space-y-2.5 border-t border-edge pt-3';
 const heading = 'text-sm font-semibold';
-const groupLabel = 'text-xs font-semibold text-muted';
+const groupLabel = 'eyebrow';
 
 export function InputPanel({ input, onChange, result, current, persistence }: InputPanelProps) {
   const { user, scenarios, properties, tax, macro } = input;
@@ -51,10 +51,11 @@ export function InputPanel({ input, onChange, result, current, persistence }: In
     const setPoints = (points: typeof p.maintenance.points) => update({ ...p, maintenance: { points } });
     return <SettingsDisclosure key={p.id} id={`${scope}-summary`} title={<>
       <span className="block font-semibold [overflow-wrap:anywhere]">{propertyNames[p.id]}</span>
+      {p.locationLabel && <span className="block text-xs font-normal text-muted [overflow-wrap:anywhere]">{p.locationLabel}</span>}
       <span className="block text-xs font-normal tabular-nums text-muted [overflow-wrap:anywhere]">
         {Number.isFinite(p.propertyPrice) ? formatMoney(p.propertyPrice) : '—'} ·{' '}
         {Number.isFinite(p.sizeSqm) ? `${p.sizeSqm} m²` : '—'} ·{' '}
-        {Number.isFinite(p.hoaMonthly) ? `${formatMoney(p.hoaMonthly)}/mo` : '—'}
+        HOA {Number.isFinite(p.hoaMonthly) ? `${formatMoney(p.hoaMonthly)}/mo` : '—'}
       </span>
       <span className="mt-0.5 block text-xs font-normal text-muted [overflow-wrap:anywhere]">
         {links.length ? `Used by: ${links.map(s => names[s.id]).join(', ')}` : 'Not linked'}
@@ -99,7 +100,7 @@ export function InputPanel({ input, onChange, result, current, persistence }: In
               </div>
             </div>;
           })}
-          <button className={action} onClick={() => setPoints([...points, { ageYears: 0, annualRate: 0 }])}>Add maintenance point</button>
+          <button className={action} onClick={() => setPoints([...points, { ageYears: 0, annualRate: 0 }])}><Plus size={14} aria-hidden="true"/>Add maintenance point</button>
         </div>
       </> : links.length ? <p className="text-xs">Use Add scenario to bring back a linked scenario and edit this property.</p> :
         <button className={action} onClick={() => onChange({ ...input, properties: properties.filter(x => x.id !== p.id) })}>Remove property</button>}
@@ -117,10 +118,10 @@ export function InputPanel({ input, onChange, result, current, persistence }: In
         {profile('monthlyNetIncome', 'Monthly Income', 'PLN/mo', 'Net monthly income caps the budget. Income outside the budget is not automatically invested.')}
       </div>
       <div className={grid}>
-        {automatic ? <Field label="Monthly Budget">
+        {automatic ? <Field label="Monthly Budget" tooltip="Auto uses the highest initial mandatory cost of the scenarios you can start, assuming immediate move-in. Extra payments and temporary rent are excluded. Lock to set your own amount.">
           <p className="flex min-h-9 items-center rounded-md bg-soft px-2.5 text-sm text-muted"
             title="Based on active offers">Automatic</p>
-        </Field> : profile('maxHousingBudget', 'Monthly Budget', 'PLN/mo', 'Fixed amount for housing and investing. Editing other offers will not change this amount.')}
+        </Field> : profile('maxHousingBudget', 'Monthly Budget', 'PLN/mo', 'Shared monthly amount for housing and investing. Auto ties it to the most expensive initial mandatory payment.')}
         {fields('common', input, onChange)('horizonYears', 'Time Horizon', 'years', 'Use the same comparison period for all scenarios.')}
       </div>
       <div className="flex items-center justify-between gap-2 rounded-md bg-soft px-2.5 py-1.5">
@@ -135,6 +136,7 @@ export function InputPanel({ input, onChange, result, current, persistence }: In
           : <button className={`${action} shrink-0`} title="Base the budget on the active offers"
             onClick={() => onChange({ ...input, user: { ...user, maxHousingBudget: undefined } })}>Auto</button>}
       </div>
+      <p className="text-xs leading-4 text-muted">{automatic ? 'Auto adjusts to your offers. Lock to enter a fixed budget.' : 'The budget covers housing and investing. Auto adjusts it to your offers.'}</p>
       {result?.incomeLimited && <p role="status" aria-hidden={!current} className={`text-xs text-caution ${current ? '' : 'invisible'}`}>
         Limited by Monthly Income (before cap: {formatMoney(result.requestedBudget)}). Any gap must come from the portfolio.
       </p>}
@@ -151,7 +153,13 @@ export function InputPanel({ input, onChange, result, current, persistence }: In
         </div>
       </div>}
     </section>}
-    <SettingsDisclosure title="Market assumptions" className="-mx-2.5 border-t border-edge pt-1">
+    <SettingsDisclosure title={<>
+      <span className="block font-semibold">Market assumptions</span>
+      <span className="mt-1 block text-xs font-normal text-muted tabular-nums">
+        Net return {current && result ? formatRate(result.effectiveInvestmentRate) : '—'}/yr
+        {hasBuyers && <span className="mt-0.5 block">Home growth {Number.isFinite(macro.homeAppreciationAnnual) ? formatRate(macro.homeAppreciationAnnual) : '—'} · CPI {Number.isFinite(macro.cpiAnnual) ? formatRate(macro.cpiAnnual) : '—'}</span>}
+      </span>
+    </>} className="-mx-2.5 border-t border-edge pt-1">
       <h3 className={groupLabel}>Investments</h3>
       <div className={grid}>
         {market('investmentReturnAnnualPreTax', 'Investment Return', '%/yr', 'Expected annual return before investment taxes and turnover costs.')}
@@ -179,7 +187,7 @@ export function InputPanel({ input, onChange, result, current, persistence }: In
         </div>
       </>}
       {hasMortgage && <>
-        <label className="flex gap-2 text-sm"><input type="checkbox" checked={tax.mortgageInterestDeductionEnabled}
+        <label className="flex min-h-6 cursor-pointer items-center gap-2 text-sm"><input type="checkbox" checked={tax.mortgageInterestDeductionEnabled}
           onChange={e => onChange({ ...input, tax: { ...tax, mortgageInterestDeductionEnabled: e.target.checked } })} />Interest Tax Deduction</label>
         {tax.mortgageInterestDeductionEnabled && <div className={grid}>
           {taxes('mortgageInterestDeductionRate', 'Deduction Rate', '%', 'Refund on eligible interest after each full paid year.')}
@@ -187,9 +195,9 @@ export function InputPanel({ input, onChange, result, current, persistence }: In
         </div>}
       </>}
     </SettingsDisclosure>
-    <div className={`${section} text-xs`}>
+    <div className={`${section} text-xs [&_.control]:px-1`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <label className="flex items-center gap-2">
+        <label className="flex min-h-6 cursor-pointer items-center gap-2">
           <input type="checkbox" checked={persistence.remember} onChange={e => persistence.onRemember(e.target.checked)} />
           Remember on this device
         </label>

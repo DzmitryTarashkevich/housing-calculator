@@ -18,9 +18,17 @@ export function HelpTooltip({ label, content }: HelpTooltipProps) {
       if (event.target instanceof Node && document.getElementById(id)?.contains(event.target)) return;
       setPosition(undefined);
     }
+    function escape(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setPosition(undefined);
+      }
+    }
+    window.addEventListener('keydown', escape);
     window.addEventListener('scroll', dismiss, true);
     window.addEventListener('resize', dismiss);
     return () => {
+      window.removeEventListener('keydown', escape);
       window.removeEventListener('scroll', dismiss, true);
       window.removeEventListener('resize', dismiss);
     };
@@ -48,13 +56,12 @@ export function HelpTooltip({ label, content }: HelpTooltipProps) {
         type="button"
         aria-label={`Help: ${label}`}
         aria-describedby={position ? id : undefined}
-        className="mt-0.5 ml-1 inline-flex size-4 shrink-0 cursor-help items-center justify-center rounded-full text-muted hover:text-ink"
+        className="-my-0.5 inline-flex size-6 shrink-0 cursor-help items-center justify-center rounded-full text-muted hover:text-ink"
         onFocus={e => show(e.currentTarget)}
         onBlur={() => setPosition(undefined)}
         onPointerEnter={e => { if (e.pointerType === 'mouse') show(e.currentTarget); }}
         onPointerLeave={e => { if (e.relatedTarget !== document.getElementById(id)) hideIfNotFocused(); }}
         onClick={e => { e.currentTarget.focus(); show(e.currentTarget); }}
-        onKeyDown={e => { if (e.key === 'Escape' && position) { e.preventDefault(); setPosition(undefined); } }}
       >
         <HelpCircle className="w-4 h-4" />
       </button>

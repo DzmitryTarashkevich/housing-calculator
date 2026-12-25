@@ -3,6 +3,7 @@ import { House, Info, X } from 'lucide-react';
 import type { SimulationResult } from '../models/types';
 import { formatMoney } from '../utils/helpers';
 import { Modal } from './ui/Modal';
+import { SettingsDisclosure } from './ui/SettingsDisclosure';
 import { ThemeToggle } from './ui/ThemeToggle';
 
 interface HeroProps {
@@ -17,22 +18,21 @@ export const Hero: React.FC<HeroProps> = ({ result }) => {
   return (
     <>
       <header className="border-b border-edge bg-panel">
-        <div className="mx-auto flex max-w-[86rem] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent">
-              <House size={21} aria-hidden="true" />
+        <div className="mx-auto flex min-h-15 max-w-[86rem] items-center justify-between gap-2 px-3 py-2 sm:gap-4 sm:px-6">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+            <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-action text-on-action">
+              <House size={20} aria-hidden="true" />
             </div>
             <div className="min-w-0">
-              <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Housing comparison</h1>
-              <p className="text-[0.8125rem] text-muted">Compare housing options with one monthly budget</p>
+              <h1 className="text-lg leading-6 font-semibold tracking-tight text-ink sm:text-xl">Housing comparison</h1>
+              <p className="hidden text-[0.8125rem] leading-4 text-muted sm:block">Compare housing options with one monthly budget</p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
-            <button onClick={() => setShowMethodology(true)} aria-label="How it works"
-              className="control control-quiet"
-              title={methodologyTitle}>
+          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+            <button type="button" onClick={() => setShowMethodology(true)} aria-label="How it works"
+              className="control control-quiet" title={methodologyTitle}>
               <Info aria-hidden="true" className="size-4" />
-              How it works
+              <span className="hidden sm:inline">How it works</span>
             </button>
             <ThemeToggle />
           </div>
@@ -40,83 +40,83 @@ export const Hero: React.FC<HeroProps> = ({ result }) => {
       </header>
 
       {showMethodology && (
-        <Modal title={methodologyTitle} className="max-w-3xl max-h-[80dvh] overflow-y-auto"
-          onClose={() => setShowMethodology(false)}
-        >
-            <div className="sticky top-0 flex items-center justify-between border-b border-edge bg-panel p-4">
-              <h2 className="text-xl font-bold">{methodologyTitle}</h2>
-              <button
-                onClick={() => setShowMethodology(false)}
-                aria-label="Close methodology"
-                className="control control-quiet"
-              >
-                <X className="size-5" />
-              </button>
-            </div>
-            <div className="space-y-4 p-6 text-sm text-muted">
-              {result && <div className="rounded-lg bg-accent-soft p-3 text-accent">
-                <h3 className="mb-2 text-sm font-semibold">Simulation Details</h3>
-                <p className="text-xs">
-                  {result.historyLength > 0 && <>Monthly budget: <strong>{formatMoney(result.budgetBase)}</strong>. </>}
-                  Annual investment return after tax and turnover costs: <strong>{(result.effectiveInvestmentRate * 100).toFixed(2)}%</strong>.
-                </p>
-              </div>}
+        <Modal title={methodologyTitle} className="max-h-[80dvh] max-w-3xl overflow-y-auto"
+          onClose={() => setShowMethodology(false)}>
+          <div className="dialog-heading">
+            <h2 className="text-lg font-semibold text-ink sm:text-xl">{methodologyTitle}</h2>
+            <button type="button" onClick={() => setShowMethodology(false)} aria-label="Close methodology"
+              className="control control-quiet shrink-0">
+              <X className="size-5" aria-hidden="true" />
+            </button>
+          </div>
+          <div className="space-y-4 p-4 text-sm text-muted sm:p-5">
+            <section aria-labelledby="methodology-formula" className="space-y-2">
+              <h3 id="methodology-formula" className="font-semibold text-ink">Net worth</h3>
+              <p className="rounded-lg bg-soft px-3 py-2 font-semibold text-ink">
+                Net worth = home equity + portfolio value + recoverable deposit
+              </p>
+              <p>Home equity is the home value less any mortgage balance, estimated selling costs and applicable capital gains tax. Estimated sale costs and tax affect equity only.</p>
+              <p>Cash Flow shows actual housing payments. The legacy Net Cash Flow figure also includes changes in asset values and other non-cash changes, so it is not spendable cash. Housing payments already reduce contributions.</p>
+              <p>Final net worth is compared when at least two strategies reach the horizon. A loss means ending below the original savings. Amounts are nominal PLN. Check the tax assumptions for your situation.</p>
+            </section>
 
-              <div>
-                <h3 className="mb-2 text-base font-semibold text-ink">Budget-Based Comparison</h3>
-                <p>Every alternative starts with the same savings and net income. The monthly allowance covers housing and investments; income outside it is not invested. Utilities are excluded, even for different homes.</p>
-                <p>Auto uses the highest initial mandatory cost among funded offers assuming immediate move-in, including applicable PMI. Temporary rent and extra payments do not raise it. Lock the applied amount to keep it independent of other offers. Both modes cap the budget at income and hold it fixed over time.</p>
-                <p>Each month, subtract actual housing payments from the shared budget. A positive balance is invested according to that strategy’s discipline. A deficit is withdrawn in full. If the portfolio cannot cover it, that strategy stops before the unpaid month. There is no automatic borrowing.</p>
-                <p>Rent and CPI-indexed costs use base prices for the first 12 payments and change in months 13, 25, 37 and so on. Temporary rent has its own price and growth, independent of rental offers. CPI applies to property tax, owner insurance and HOA from purchase. HOA and maintenance start after the delay.</p>
-              </div>
+            {result && <section aria-labelledby="methodology-values" className="rounded-lg bg-accent-soft px-3 py-2">
+              <h3 id="methodology-values" className="mb-1 font-semibold text-ink">Simulation details</h3>
+              <dl className="grid gap-2 sm:grid-cols-2">
+                <div>
+                  <dt>Applied monthly budget (PLN/month)</dt>
+                  <dd className="font-semibold tabular-nums text-ink">{formatMoney(result.budgetBase)}</dd>
+                </div>
+                <div>
+                  <dt>Annual investment return after tax and turnover costs</dt>
+                  <dd className="font-semibold tabular-nums text-ink">{(result.effectiveInvestmentRate * 100).toFixed(2)}%</dd>
+                </div>
+              </dl>
+            </section>}
 
-              <div>
-                <h3 className="mb-2 text-base font-semibold text-ink">Investment Growth</h3>
-                <p>Net annual return = pre-tax return × (1 − investment tax rate) − turnover drag. Each month the opening portfolio earns one twelfth of this rate before the contribution or withdrawal. An eligible interest deduction is credited at year-end only after that month’s payment is covered.</p>
-              </div>
+            <section aria-labelledby="methodology-budget" className="space-y-3 border-t border-edge pt-4">
+              <h3 id="methodology-budget" className="font-semibold text-ink">Budget and investments</h3>
+              <ul className="list-disc space-y-1.5 pl-5">
+                <li><strong className="text-ink">Shared budget.</strong> All options start with the same savings and income. The fixed monthly budget covers housing and investments, up to net income. Income outside it is not invested. Utilities are excluded.</li>
+                <li><strong className="text-ink">Auto and Lock.</strong> Auto uses the highest initial mandatory monthly cost among funded offers, assuming immediate move-in and including applicable PMI. Temporary rent and extra payments do not raise it. Lock the applied amount to keep it independent of other offers.</li>
+              </ul>
+              <ul className="list-disc space-y-1.5 border-t border-edge pl-5 pt-3">
+                <li><strong className="text-ink">Surplus.</strong> Monthly surplus = budget − actual housing payments. Only the share set by the strategy’s investment discipline is invested. The rest of a positive surplus is not included in net worth.</li>
+                <li><strong className="text-ink">Deficit.</strong> A deficit is withdrawn in full from the portfolio. If it cannot cover the payment, the strategy stops before that month. There is no automatic borrowing.</li>
+                <li><strong className="text-ink">Return.</strong> Net annual return = pre-tax return × (1 − investment tax rate) − turnover drag. The opening portfolio earns one twelfth of this rate each month before contributions or withdrawals. An eligible interest deduction is credited at year-end after that month’s payment is covered.</li>
+              </ul>
+              <p className="border-t border-edge pt-3"><strong className="text-ink">Cost timing.</strong> Rent and CPI-indexed costs use base prices for the first 12 payments, then change in months 13, 25, 37 and so on. Temporary rent has its own price and growth. Property tax and owner insurance follow CPI from purchase. HOA and maintenance start after the move-in delay.</p>
+            </section>
 
-              <div>
-                <h3 className="mb-2 text-base font-semibold text-ink">Mortgage Scenario</h3>
-                <ul className="list-disc pl-5 space-y-1">
-                  <li><strong>Cash Flow:</strong> Down payment and fees upfront, then principal, interest, extra payments, PMI, property tax, insurance, temporary rent, HOA and maintenance.</li>
-                  <li><strong>Home Equity:</strong> Home value less mortgage balance, selling costs and applicable capital gains tax.</li>
-                  <li><strong>Interest:</strong> Opening debt × applicable annual rate ÷ 12. After the introductory period, the regular rate applies. Annuity payments are recalculated then; linear loans keep their scheduled principal.</li>
-                  <li><strong>PMI:</strong> Based on opening debt, charged only above the threshold against month-end home value. Owner insurance is separate and continues even after payoff.</li>
-                  <li><strong>Maintenance:</strong> For any owner, month-end home value × the annual rate for that age since purchase ÷ 12, starting after move-in.</li>
-                  <li><strong>Sunk Costs:</strong> Interest, PMI, property tax, insurance, HOA, maintenance, temporary rent and purchase fees.</li>
+            <section aria-labelledby="methodology-scenarios" className="space-y-1 border-t border-edge pt-4">
+              <h3 id="methodology-scenarios" className="pb-1 font-semibold text-ink">Scenario details</h3>
+              <SettingsDisclosure title="Mortgage" className="border-t border-edge pt-1">
+                <ul className="list-disc space-y-1.5 pl-5 text-muted">
+                  <li>Pay the down payment and fees upfront, then principal, interest, extra payments, PMI, property tax, insurance, temporary rent, HOA and maintenance.</li>
+                  <li>Interest = opening debt × applicable annual rate ÷ 12. After the introductory period, the regular rate applies. Annuity payments are recalculated. Linear loans keep their scheduled principal.</li>
+                  <li>PMI uses opening debt and is charged only above the threshold against month-end home value. Owner insurance is separate and continues after payoff.</li>
+                  <li>For owners, monthly maintenance = month-end home value × the annual rate for its age since purchase ÷ 12, starting after move-in.</li>
+                  <li>Non-recoverable costs include interest, PMI, property tax, insurance, HOA, maintenance, temporary rent and purchase fees.</li>
                 </ul>
-              </div>
-
-              <div>
-                <h3 className="mb-2 text-base font-semibold text-ink">Rent Scenario</h3>
-                <ul className="list-disc pl-5 space-y-1">
-                  <li><strong>Cash Flow:</strong> Deposit and agent fee upfront, then indexed rent and fixed renter’s insurance.</li>
-                  <li><strong>Recoverable Deposit:</strong> Counts as an asset from the start, but cannot cover monthly payments. It is not added again at the horizon.</li>
-                  <li><strong>Sunk Costs:</strong> Rent, insurance and agent fees.</li>
+              </SettingsDisclosure>
+              <SettingsDisclosure title="Rent" className="border-t border-edge pt-1">
+                <ul className="list-disc space-y-1.5 pl-5 text-muted">
+                  <li>Pay the deposit and agent fee upfront, then indexed rent and fixed renter’s insurance.</li>
+                  <li>The recoverable deposit counts as an asset from the start. It cannot cover monthly payments and is not added again at the horizon.</li>
+                  <li>Non-recoverable costs include rent, insurance and agent fees.</li>
                 </ul>
-              </div>
-
-              <div>
-                <h3 className="mb-2 text-base font-semibold text-ink">Cash Purchase Scenario</h3>
-                <ul className="list-disc pl-5 space-y-1">
-                  <li><strong>Cash Flow:</strong> Discounted price and fees upfront, then property tax, temporary rent, HOA and maintenance.</li>
-                  <li><strong>Home Equity:</strong> Home value less selling costs and applicable capital gains tax.</li>
-                  <li><strong>Discount:</strong> Reduces the price paid and the basis for purchase fees and sale tax, not the market value.</li>
-                  <li><strong>Sunk Costs:</strong> Property tax, temporary rent, HOA, maintenance and purchase fees.</li>
+              </SettingsDisclosure>
+              <SettingsDisclosure title="Cash purchase" className="border-t border-edge pt-1">
+                <ul className="list-disc space-y-1.5 pl-5 text-muted">
+                  <li>Pay the discounted price and fees upfront, then property tax, temporary rent, HOA and maintenance.</li>
+                  <li>The discount reduces the price paid and the basis for purchase fees and sale tax. Market value is unchanged.</li>
+                  <li>Non-recoverable costs include property tax, temporary rent, HOA, maintenance and purchase fees.</li>
                 </ul>
-              </div>
-
-              <div>
-                <h3 className="mb-2 text-base font-semibold text-ink">Net Worth Calculation</h3>
-                <p>At each time point: <strong>Net Worth = Home Equity + Portfolio Value + Recoverable Deposit</strong>.</p>
-                <p>Changes include portfolio returns, actual contributions, tax refunds, home price changes, debt reduction and changes in estimated sale costs and tax. Selling costs and sale tax are estimates, not monthly payments. Housing costs already reduce contributions.</p>
-                <p>Cash Flow shows actual housing outflows. The separate legacy Net Cash Flow figure includes non-cash changes and is not the amount you can spend.</p>
-                <p className="mt-2">We compare final net worth only when at least two strategies reach the horizon. A loss means ending below the original savings, not trailing another strategy.</p>
-              </div>
-            </div>
+              </SettingsDisclosure>
+            </section>
+          </div>
         </Modal>
       )}
     </>
   );
 };
-
