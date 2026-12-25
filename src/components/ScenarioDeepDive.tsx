@@ -123,11 +123,11 @@ export function ScenarioDeepDive({ previous, onClose, result, input, initialScen
   const components = Object.keys(values[0] ?? {}).filter(key => values.some(row => row[key] !== 0)) as PeriodComponent[];
 
   return (
-    <Modal title="Scenario Deep Dive" className="max-w-5xl overflow-hidden [overflow-wrap:anywhere]" onClose={onClose}>
+    <Modal title="Scenario analysis" className="max-w-5xl overflow-hidden [overflow-wrap:anywhere]" onClose={onClose}>
       <div className="flex max-h-[92dvh] flex-col">
         <header className="dialog-heading">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <h2 className="text-lg font-semibold">Scenario Deep Dive</h2>
+            <h2 className="text-lg font-semibold">Scenario analysis</h2>
             <div role="group" aria-label="Scenario" className="segments max-h-24 overflow-auto">
               {available.map(key => <button key={key} className="segment max-w-48" aria-pressed={key === id} title={names[key]}
                 onClick={() => { setSelected(key); setIndex(0); }}><span aria-hidden="true" className="mr-1.5 size-2 shrink-0 rounded-full" style={{ background: scenarioColor(key) }}/><span className="truncate">{names[key]}</span></button>)}

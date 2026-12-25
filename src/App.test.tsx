@@ -201,7 +201,11 @@ it('keeps the result and breakdown on the accepted snapshot while editing an off
   expect(mortgage.getAttribute('title')).toBe('Edit Mortgage');
   expect(mortgage.textContent).toBe('');
   expect(mortgage.parentElement?.contains(byLabel('Remove Mortgage from comparison'))).toBe(true);
-  expect(byLabel('Breakdown for Mortgage').closest('tr')?.querySelector('th')?.textContent).toBe('Net Worth');
+  const analysis = byLabel('View analysis for Mortgage');
+  expect(analysis.closest('tfoot')?.closest('table')).toBe(table);
+  expect(analysis.textContent).toBe('View analysis');
+  expect(analysis.getAttribute('aria-haspopup')).toBe('dialog');
+  expect(byText('th', 'Net Worth').parentElement?.contains(analysis)).toBe(false);
   expect(mortgage.closest('th')?.textContent).toMatch(/Property 1.*6%.*20 years.*20% down/);
   expect(table.textContent).toContain('Housing Burden');
   expect(container.querySelector('#scenario-mortgage-mortgageRateNominal')).toBeNull();
@@ -218,7 +222,7 @@ it('keeps the result and breakdown on the accepted snapshot while editing an off
   expect(burden.textContent).not.toMatch(/\d+(\.\d+)?%/);
   expect(byLabel('Comparison result').textContent).toContain('Previous results');
   closeScenario();
-  await clickAndLoadDetails(byLabel('Breakdown for Mortgage'));
+  await clickAndLoadDetails(byLabel('View analysis for Mortgage'));
   expect(document.querySelector('dialog')?.textContent).toContain('Mortgage Rate6%');
   click(byLabel('Close scenario details'));
   settle();
@@ -334,7 +338,7 @@ it('resets to a neutral pair, adds, renames and moves independent loans, then re
   settle();
   expect(headers()).toEqual(['Bank B', 'Mortgage', 'Rent', 'Cash']);
   closeScenario();
-  await clickAndLoadDetails(byLabel('Breakdown for Bank B'));
+  await clickAndLoadDetails(byLabel('View analysis for Bank B'));
   expect(document.querySelector('dialog')?.textContent).toContain('Mortgage Rate4.5%');
   click(document.querySelector('button[aria-label="Close scenario details"]')!);
   deleteScenario('Bank B');
@@ -602,22 +606,22 @@ it('distinguishes blank percentage edits from zero and handles no income', () =>
 
 it('opens the clicked scenario each time and renders insurance in Cash Flow', async () => {
   for (const [name, detail] of [['Rent', 'Monthly Rent'], ['Cash', 'Cash Discount'], ['Mortgage', 'Mortgage Rate']]) {
-    await clickAndLoadDetails(byLabel(`Breakdown for ${name}`));
-    expect(document.body.textContent).toContain('Scenario Deep Dive');
+    await clickAndLoadDetails(byLabel(`View analysis for ${name}`));
+    expect(document.body.textContent).toContain('Scenario analysis');
     expect(byText('span', detail)).toBeDefined();
     if (name === 'Mortgage') {
       click(byText('button', 'Cash Flow'));
       expect(byText('div', 'Insurance')).toBeDefined();
     }
     click(document.querySelector('button[aria-label="Close scenario details"]')!);
-    expect(document.body.textContent).not.toContain('Scenario Deep Dive');
+    expect(document.body.textContent).not.toContain('Scenario analysis');
   }
 });
 
 it('opens both named native dialogs and closes them on cancel', async () => {
   for (const [trigger, name] of [
     [container.querySelector('[aria-label="How it works"]')!, 'How are these values calculated?'],
-    [byLabel('Breakdown for Mortgage'), 'Scenario Deep Dive'],
+    [byLabel('View analysis for Mortgage'), 'Scenario analysis'],
   ] as const) {
     expect(trigger).toBeTruthy();
     await clickAndLoadDetails(trigger);
@@ -642,7 +646,7 @@ it('keeps Savings help separate from the input label and accessible on focus', (
 });
 
 it('selects a period from a rendered Recharts bar', async () => {
-  await clickAndLoadDetails(byLabel('Breakdown for Mortgage'));
+  await clickAndLoadDetails(byLabel('View analysis for Mortgage'));
   act(() => { vi.advanceTimersByTime(2000); });
   const bars = document.querySelectorAll('.recharts-bar-rectangle path');
   expect(bars.length).toBeGreaterThan(1);
@@ -668,7 +672,7 @@ it('explains the transaction, yearly totals and monthly totals in the timeline',
 });
 
 it('uses the selected end month for cumulative chart, payments and monthly detail', async () => {
-  await clickAndLoadDetails(byLabel('Breakdown for Rent'));
+  await clickAndLoadDetails(byLabel('View analysis for Rent'));
   act(() => { vi.advanceTimersByTime(2000); });
   click(document.querySelectorAll('.recharts-bar-rectangle path')[1]);
   click(byText('button', 'Cumulative'));
@@ -768,6 +772,7 @@ it('shows actionable start warnings in the comparison and opens the affected ren
   edit('Savings', '0');
   act(() => { vi.advanceTimersByTime(300); });
   const warning = (name: string) => byLabel(`Availability for ${name}`).textContent!.replace(/\s/g, '');
+  expect(byLabel('View analysis for Cash')).toBeUndefined();
   expect(warning('Cash')).toMatch(/489250.*cashdiscount/i);
   expect(warning('Mortgage')).toMatch(/115000.*downpayment/i);
   expect(warning('Rent')).toMatch(/5000.*deposit/i);
@@ -782,6 +787,8 @@ it('shows actionable start warnings in the comparison and opens the affected ren
   act(() => { vi.advanceTimersByTime(300); });
   expect(container.textContent).toContain('Timeline Analysis');
   expect(container.textContent).not.toContain('is ahead');
+  expect(byLabel('View analysis for Cash')).toBeUndefined();
+  expect(byLabel('View analysis for Rent')).toBeTruthy();
   const row = container.querySelectorAll('table')[1].tBodies[0].rows[0];
   expect(row.cells[1].textContent).toBe('—');
   expect(row.cells[2].textContent).toMatch(/\d/);
@@ -822,7 +829,7 @@ it('displays the income cap and valid partial history without pretending it is f
   expect(rows[9].children[1].textContent).toMatch(/\d/);
   expect(rows[10].children[1].textContent).toBe('—');
   expect(rows[120].children[2].textContent).toMatch(/\d/);
-  await clickAndLoadDetails(byLabel('Breakdown for Mortgage'));
+  await clickAndLoadDetails(byLabel('View analysis for Mortgage'));
   expect(document.body.textContent).toMatch(/through month 9\b/i);
   expect(document.body.textContent).toContain('Months 1–9 Breakdown');
   expect(document.body.textContent).not.toContain('Final Net Worth');
@@ -835,7 +842,7 @@ it('handles a start-only history', async () => {
   edit('Monthly Income', '0');
   act(() => { vi.advanceTimersByTime(300); });
   expect(byLabel('Availability for Rent').querySelector('p')?.textContent).toBe('Stopped in month 1');
-  await clickAndLoadDetails(byLabel('Breakdown for Rent'));
+  await clickAndLoadDetails(byLabel('View analysis for Rent'));
   expect(document.body.textContent).toContain('No monthly payments were covered');
   expect(document.body.textContent).toContain('Recoverable Deposit');
   expect(document.body.textContent).not.toMatch(/NaN|Infinity|Final Net Worth/);
@@ -908,7 +915,7 @@ it('locks selected mortgage terms across offers, shows them in details and resto
   const header = (name: string) => byLabel(`Edit ${name}`).closest('th')!.textContent;
   expect(header('Mortgage')).toContain('6% · 17 years · 30% down');
   expect(header('Mortgage 2')).toContain('4.5% · 17 years · 30% down');
-  await clickAndLoadDetails(byLabel('Breakdown for Mortgage 2'));
+  await clickAndLoadDetails(byLabel('View analysis for Mortgage 2'));
   expect(document.querySelector('dialog')?.textContent).toContain('annuity · 17 years');
   click(byLabel('Close scenario details'));
   deleteScenario('Mortgage');
@@ -993,7 +1000,7 @@ it('explains the same gap from the comparison, both sides and the month control'
   expect(byText('th', 'At signing').parentElement?.textContent).toContain(formatMoney(138000));
   expect(byText('th', 'First month').parentElement?.textContent).toContain(formatMoney(3010));
   expect(byLabel('Help: Home Equity')).toBeUndefined();
-  click(byText('button', 'Show capital & costs'));
+  click(byText('button', 'Capital & costs'));
   expect(byLabel('Help: Home Equity')).toBeTruthy();
   click(byText('button', 'Compare two'));
   const modal = byLabel('Compare two');
@@ -1067,7 +1074,7 @@ it('dismisses hover help on Escape without moving the current input focus', () =
 it('shows opening and closing balances once at the two ends of a cumulative period', async () => {
   resetDemo();
   settle();
-  await clickAndLoadDetails(byLabel('Breakdown for Mortgage'));
+  await clickAndLoadDetails(byLabel('View analysis for Mortgage'));
   click(byText('button', 'Cumulative'));
   click(byLabel('Next period'));
   const start = inspectStep('Start Net Worth').tBodies[0];

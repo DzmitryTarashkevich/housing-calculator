@@ -1,5 +1,5 @@
 import { lazy, Suspense, useContext, useState } from 'react';
-import { ArrowLeftRight, Banknote, ChartColumn, ChevronDown, ChevronUp, Columns2, KeyRound, Landmark, Pencil, Plus, X } from 'lucide-react';
+import { ArrowLeftRight, Banknote, ChartNoAxesCombined, ChevronDown, ChevronUp, Columns2, KeyRound, Landmark, Pencil, Plus, X } from 'lucide-react';
 import type { SimulationResult, SimulationInput, Scenario, ScenarioId, ScenarioKind } from '../models/types';
 import { formatMoney, formatRate } from '../utils/helpers';
 import { displayNames, scenarioColor, SCENARIO_LABELS } from '../config/constants';
@@ -233,22 +233,14 @@ export function ComparisonBreakdown({ input, snapshot, selectedId, onEdit, onUnl
                 const state = result?.availability[id];
                 const savingsLoss = loss?.[id];
                 return <td key={id} className={`border-l border-edge px-3 py-2.5 align-top [overflow-wrap:anywhere] ${selectedId === id ? 'bg-accent-soft' : ''}`}>
-                  <div className="@container flex items-start justify-between gap-1">
-                    <div className="min-w-0">
-                      {value === undefined ? state
-                        ? <ScenarioAvailability name={draftNames[id]} scenario={s} state={state} goTo={current ? goTo : undefined} />
-                        : <span className="text-muted">—</span>
-                        : <div className={`text-lg font-semibold tracking-tight @min-[13rem]:text-xl @min-[15rem]:text-2xl ${comparison?.kind === 'leader' && comparison.leader === id ? 'text-accent' : ''}`}>{formatMoney(value)}</div>}
-                      {savingsLoss !== undefined && <p className="mt-1 text-xs text-danger">
-                        {formatMoney(savingsLoss)} below starting savings
-                      </p>}
-                    </div>
-                    {result?.scenarios[id] && <button className="control control-edit min-h-7 min-w-7 shrink-0 px-1.5"
-                      aria-label={`Breakdown for ${draftNames[id]}`} title="Breakdown"
-                      onClick={() => setDetail({ id, source: result })}>
-                      <ChartColumn size={15} aria-hidden="true" />
-                      <span className="hidden @min-[19rem]:inline">Breakdown</span>
-                    </button>}
+                  <div className="@container">
+                    {value === undefined ? state
+                      ? <ScenarioAvailability name={draftNames[id]} scenario={s} state={state} goTo={current ? goTo : undefined} />
+                      : <span className="text-muted">—</span>
+                      : <div className={`text-lg font-semibold tracking-tight @min-[13rem]:text-xl @min-[15rem]:text-2xl ${comparison?.kind === 'leader' && comparison.leader === id ? 'text-accent' : ''}`}>{formatMoney(value)}</div>}
+                    {savingsLoss !== undefined && <p className="mt-1 text-xs text-danger">
+                      {formatMoney(savingsLoss)} below starting savings
+                    </p>}
                   </div>
                 </td>;
               })}
@@ -289,13 +281,30 @@ export function ComparisonBreakdown({ input, snapshot, selectedId, onEdit, onUnl
               })}
             </tr>
           </tbody>
+          {(result?.historyLength || expanded) ? <tfoot>
+            <tr className="border-t border-edge">
+              <th scope="row" className="rounded-bl-xl px-2 py-2 text-[0.8125rem] font-medium">
+                {ranking.length > 0 || expanded
+                  ? <button className="control control-quiet w-full gap-1 px-1 text-accent" aria-expanded={expanded}
+                      onClick={() => setExpanded(!expanded)}>
+                      Capital &amp; costs
+                      {expanded ? <ChevronUp size={15} aria-hidden="true"/> : <ChevronDown size={15} aria-hidden="true"/>}
+                    </button>
+                  : <span className="pl-3 text-muted">Analysis</span>}
+              </th>
+              {included.map(({ id }) => <td key={id} className="border-l border-edge px-3 py-2">
+                {result?.scenarios[id]
+                  ? <button className="control control-edit min-h-9 w-full gap-2 border border-accent/20 bg-accent-soft font-semibold hover:border-accent/60 hover:bg-accent/15"
+                      aria-label={`View analysis for ${draftNames[id]}`} aria-haspopup="dialog"
+                      onClick={() => setDetail({ id, source: result })}>
+                      <ChartNoAxesCombined size={16} aria-hidden="true" />View analysis
+                    </button>
+                  : <p className="text-center text-xs text-muted">{result ? 'No history' : '—'}</p>}
+              </td>)}
+            </tr>
+          </tfoot> : null}
         </table>
       </div>
-      {(ranking.length > 0 || expanded) && <button aria-expanded={expanded} onClick={() => setExpanded(!expanded)}
-        className="flex w-full cursor-pointer items-center justify-between rounded-b-xl border-t border-edge px-4 py-2 text-[0.8125rem] font-medium text-accent hover:bg-soft hover:text-ink sm:px-5">
-        {expanded ? 'Hide capital & costs' : 'Show capital & costs'}
-        {expanded ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
-      </button>}
       </>}
       {current && result && pairSource === result && <PairComparison result={result} exemptionYears={input.tax.capitalGainsExemptionAfterYears} onClose={() => setPairSource(undefined)} />}
       {deleteId && <Modal title="Delete scenario?" className="max-w-sm p-5" onClose={() => setDeleteId(undefined)}>

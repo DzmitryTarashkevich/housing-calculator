@@ -16,7 +16,7 @@ Compare the cash needed **At signing** with your savings. **First month** shows 
 
 **Compare two** explains the net worth gap. Move the month slider or select a change of lead to see how much each factor contributes. If a scenario runs out of money, the comparison ends at the last month both could pay.
 
-Use **Breakdown** beside a net worth amount to check one offer. Select a period, then a step below the chart to see its calculation. In the timeline table, use the arrow keys to move and Enter to inspect a value.
+Select **View analysis** at the bottom of an offer’s column to see its balances and payments. Select a period, then a step below the chart to see its calculation. In the timeline table, use the arrow keys to move and Enter to inspect a value.
 
 ## Run locally
 
