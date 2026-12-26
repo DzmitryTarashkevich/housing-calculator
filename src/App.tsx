@@ -1,9 +1,9 @@
-import { useState, useMemo, useEffect, useRef } from 'react';
+import { Suspense, useState, useMemo, useEffect, useRef } from 'react';
 import licenseUrl from '../LICENSE?url&no-inline';
 import { Hero } from './components/Hero';
 import { CalculatorWorkspace } from './components/CalculatorWorkspace';
 import { Charts } from './components/Charts';
-import { DetailedTable } from './components/DetailedTable';
+import { ScenarioDeepDive } from './components/LazyScenarioAnalysis';
 import { runSimulation, validateInput } from './logic/engine';
 import { restoreHiddenNumbers } from './config/draft';
 import { POLAND_DEFAULTS } from './config/defaults';
@@ -83,6 +83,7 @@ function App({ initialInput = POLAND_DEFAULTS }: { initialInput?: SimulationInpu
   const error = validateInput(input);
   const [debouncedInput, setDebouncedInput] = useState<SimulationInput | null>(error ? null : input);
   const pending = debouncedInput !== input;
+  const [analysis, setAnalysis] = useState<{ id: ScenarioId; month: number; source: SimulationInput }>();
   const [timeUnit, setTimeUnit] = useState<'year' | 'month'>('year');
 
   function stopRemembering(status: string) {
@@ -288,8 +289,12 @@ function App({ initialInput = POLAND_DEFAULTS }: { initialInput?: SimulationInpu
               </div>
             </div>
             {pending && <p className="text-sm text-caution">Previous results. {error ? 'Fix the highlighted field to update the timeline.' : 'Updating timeline…'}</p>}
-            {result.historyLength > 1 && <Charts result={result} timeUnit={timeUnit} />}
-            <DetailedTable result={result} timeUnit={timeUnit} exportDisabled={pending} />
+            {debouncedInput && <Charts result={result} input={debouncedInput} timeUnit={timeUnit} exportDisabled={pending}
+              onAnalysis={(id, month) => setAnalysis({ id, month, source: debouncedInput })} />}
+            {analysis && debouncedInput && analysis.source === debouncedInput && <Suspense fallback={<p role="status">Loading analysis…</p>}>
+              <ScenarioDeepDive previous={pending} input={debouncedInput} result={result}
+                initialScenario={analysis.id} initialMonth={analysis.month} onClose={() => setAnalysis(undefined)} />
+            </Suspense>}
           </section>}
         </CalculatorWorkspace>
       </main>

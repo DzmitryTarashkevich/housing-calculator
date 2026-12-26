@@ -5,6 +5,10 @@ const preciseCurrency = new Intl.NumberFormat('pl-PL', {
   style: 'currency', currency: 'PLN', minimumFractionDigits: 0, maximumFractionDigits: 2,
 });
 export const formatMoney = (value: number) => preciseCurrency.format(roundMoney(value));
+const wholeCurrency = new Intl.NumberFormat('pl-PL', {
+  style: 'currency', currency: 'PLN', maximumFractionDigits: 0,
+});
+export const formatWholeMoney = (value: number) => wholeCurrency.format(Math.round(value) || 0);
 export const formatRate = new Intl.NumberFormat('en', { style: 'percent', maximumFractionDigits: 4 }).format;
 
 export const formatCurrencyShort = new Intl.NumberFormat('en', {

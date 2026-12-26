@@ -32,16 +32,21 @@ export function PeriodBreakdown({ snapshot: p, group, mode, series, input, resul
   const cash = group === 'payments';
   const summary = [
     ['Opening Net Worth', p.start.netWorth], ['Δ Net Worth', p.deltaNetWorth], ['Closing Net Worth', p.end.netWorth],
-    ['Housing Payments', p.cashFlow], ['Net portfolio deposits', p.changes.contribution], ['Interest tax savings', p.changes.interestDeduction],
+    ['Housing Payments', p.cashFlow, PERIOD_COLORS.housingOutflow],
+    ['Net portfolio deposits', p.changes.contribution, PERIOD_COLORS.contribution],
+    ['Interest tax savings', p.changes.interestDeduction],
   ] as const;
 
   return (
     <section className="space-y-3 border-t border-edge pt-4">
       <h3 className="font-semibold">{p.label} Breakdown</h3>
       <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-edge bg-edge text-sm sm:grid-cols-3" aria-label={`${p.label} balances`}>
-        {summary.map(([label, value]) => (
+        {summary.map(([label, value, color]) => (
           <div key={label} className="bg-soft px-3 py-2">
-            <dt className="text-xs text-muted">{label}</dt>
+            <dt className="flex items-center gap-1.5 text-xs text-muted">
+              {color && <span aria-hidden="true" className="size-2 shrink-0 rounded-xs" style={{ backgroundColor: color }} />}
+              {label}
+            </dt>
             <dd className={`font-semibold tabular-nums ${value < 0 ? 'text-caution' : ''}`}>{formatMoney(value)}</dd>
           </div>
         ))}

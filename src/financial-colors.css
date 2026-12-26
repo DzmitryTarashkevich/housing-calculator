@@ -1,0 +1,18 @@
+:root {
+  --finance-income: light-dark(#3058ca, #91afff);
+  --finance-budget: light-dark(#26744f, #83d6a5);
+  --finance-housing: light-dark(#4e708c, #83b8d7);
+  --finance-housing-extra: light-dark(#6f8da4, #a5cce4);
+  --finance-investments: light-dark(#7951bd, #c2a5ff);
+  --finance-investment-return: light-dark(#a471ca, #e0b9fa);
+  --finance-deposit: light-dark(#bb7915, #faaf53);
+  --finance-other-expenses: light-dark(#a45020, #ffb78d);
+
+  /* Housing burden: opaque gauge and legend, translucent chart bands. */
+  --burden-safe: light-dark(#86cbb0, var(--app-positive));
+  --burden-moderate: light-dark(#f3bf78, var(--app-caution));
+  --burden-risky: light-dark(#f2969f, var(--app-danger));
+  --burden-safe-ink: var(--app-positive);
+  --burden-moderate-ink: var(--app-caution);
+  --burden-risky-ink: var(--app-danger);
+}

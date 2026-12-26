@@ -29,7 +29,7 @@ export function getTooltipData(key: PeriodItem, p: PeriodSnapshot, input: Simula
     : `${formatRate(tax.propertyTaxPctOfPrice ?? 0)} × list price`;
   const formula: Record<PeriodItem, string> = {
     investmentGain: `Opening portfolio × ${formatRate(result.effectiveInvestmentRate)} net annual return ÷ 12 each month. Gains and losses stay invested.`,
-    contribution: `Monthly budget (${formatMoney(result.budgetBase)}) − housing payments. Invest the discipline share of each surplus; withdraw the full shortfall.`,
+    contribution: `Monthly budget${p.months === 1 ? ' (' + formatMoney(result.schedule.budget[p.monthEnd]) + ')' : ' in each month'} − housing payments. A negative budget includes living expenses above income. Invest the discipline share of each surplus; withdraw the full shortfall.`,
     interestDeduction: `Year-end interest paid in that year, capped if applicable, × ${formatRate(tax.mortgageInterestDeductionRate)}. Credited after covering the payment.`,
     portfolioRounding: 'Only a negative balance smaller than half a grosz is raised to zero, before any tax refund.',
     homeAppreciation: `Opening home value × ${formatRate(macro.homeAppreciationAnnual)} ÷ 12 each month. A valuation change, not cash received.`,

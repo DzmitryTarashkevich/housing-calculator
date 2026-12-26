@@ -77,6 +77,18 @@ function resetDemo() {
   click(byText('button', 'Reset demo data'));
 }
 
+function comparisonHeading(title: string) {
+  return byLabel('Help: ' + title).closest('th')!;
+}
+
+function exactTable() {
+  const section = byText('summary', 'Exact data table').closest('details')!;
+  if (!section.open) click(section.querySelector('summary')!);
+  return section.querySelector('table')!;
+}
+
+const scenarioLegend = '[aria-label="Scenario legend"] > span:has(svg)';
+
 function byText(tag: string, text: string) {
   return [...document.querySelectorAll(tag)].find(el => el.textContent?.trim() === text)!;
 }
@@ -205,21 +217,22 @@ it('keeps the result and breakdown on the accepted snapshot while editing an off
   expect(analysis.closest('tfoot')?.closest('table')).toBe(table);
   expect(analysis.textContent).toBe('View analysis');
   expect(analysis.getAttribute('aria-haspopup')).toBe('dialog');
-  expect(byText('th', 'Net Worth').parentElement?.contains(analysis)).toBe(false);
+  expect(comparisonHeading('Net Worth').parentElement?.contains(analysis)).toBe(false);
   expect(mortgage.closest('th')?.textContent).toMatch(/Property 1.*6%.*20 years.*20% down/);
-  expect(table.textContent).toContain('Housing Burden');
+  expect(table.querySelectorAll('svg[aria-label="Highest net worth"]')).toHaveLength(1);
+  expect(table.textContent).not.toContain('Housing Burden');
   expect(container.querySelector('#scenario-mortgage-mortgageRateNominal')).toBeNull();
 
   click(mortgage);
   expect(scenarioEditor()?.contains(field('Interest Rate'))).toBe(true);
-  const netWorth = byText('th', 'Net Worth').parentElement!;
+  const netWorth = comparisonHeading('Net Worth').parentElement!;
   const previous = netWorth.textContent;
-  const burden = byText('th', 'Housing Burden').parentElement!;
+  expect(byLabel('Help: Mortgage monthly payments')).toBeTruthy();
   edit('Interest Rate', '4.5');
   expect(mortgage.closest('th')?.textContent).toContain('4.5%');
   expect(netWorth.textContent).toBe(previous);
-  expect(table.contains(burden)).toBe(true);
-  expect(burden.textContent).not.toMatch(/\d+(\.\d+)?%/);
+  expect(byLabel('Help: Mortgage monthly payments')).toBeUndefined();
+
   expect(byLabel('Comparison result').textContent).toContain('Previous results');
   closeScenario();
   await clickAndLoadDetails(byLabel('View analysis for Mortgage'));
@@ -255,7 +268,7 @@ it('shows invalid offer values at the field while keeping the result and navigat
   openScenario('Mortgage');
   const rate = field('Interest Rate');
   const result = byLabel('Comparison result');
-  const row = byText('th', 'Net Worth').parentElement!;
+  const row = comparisonHeading('Net Worth').parentElement!;
   const previous = row.textContent;
   edit(rate, '101');
   expect(rate.getAttribute('aria-invalid')).toBe('true');
@@ -318,7 +331,7 @@ it('resets to a neutral pair, adds, renames and moves independent loans, then re
   settle();
   expect(headers()).toEqual(['Mortgage', 'Rent']);
   expect(scenarioEditor()).toBeNull();
-  expect(container.querySelectorAll('.recharts-legend-item-text')).toHaveLength(4);
+  expect(container.querySelectorAll(scenarioLegend)).toHaveLength(2);
   expect(byText('button', 'Save')).toBeUndefined();
   addScenario('Cash');
   openScenario('Mortgage');
@@ -401,8 +414,8 @@ it('shows only relevant fields for leases, distinguishes identical names and kee
   const other = field('Scenario name');
   edit(other, 'Rent');
   settle();
-  const legend = () => [...container.querySelectorAll<HTMLElement>('.recharts-legend-item-text')].slice(0, 2)
-    .map(el => ({ title: el.textContent, color: el.style.color }));
+  const legend = () => [...container.querySelectorAll<HTMLElement>(scenarioLegend)].slice(0, 2)
+    .map(el => ({ title: el.textContent, color: el.querySelector('line')?.getAttribute('stroke') }));
   const original = legend();
   expect(original[0].title).not.toBe(original[1].title);
   expect(original[0].color).not.toBe(original[1].color);
@@ -465,7 +478,7 @@ it('removes columns immediately and restores an existing offer from the same men
   expect(scenarioEditor()).toBeNull();
   settle();
   expect(container.textContent).toContain('Only Rent reaches');
-  expect(container.querySelectorAll('.recharts-legend-item-text')).toHaveLength(2);
+  expect(container.querySelectorAll(scenarioLegend)).toHaveLength(1);
   const timeline = byText('h2', 'Timeline Analysis').closest('section');
   expect(timeline?.querySelector('table')?.textContent).not.toContain('Mortgage');
   openScenario('Rent');
@@ -559,7 +572,7 @@ it('keeps temporary rent without Rent and navigates to invalid advanced fields',
 
 it('cancels a pending calculation, keeps the previous results and resumes on valid edits', () => {
   const simulate = vi.spyOn(engine, 'runSimulation');
-  const netWorth = byText('th', 'Net Worth').parentElement!;
+  const netWorth = comparisonHeading('Net Worth').parentElement!;
   const previous = netWorth.textContent;
   edit('Time Horizon', '7');
   edit('Time Horizon', '');
@@ -600,7 +613,7 @@ it('distinguishes blank percentage edits from zero and handles no income', () =>
   edit('Monthly Income', '0');
   act(() => { vi.advanceTimersByTime(300); });
   expect(container.querySelector('[role="alert"]')).toBeNull();
-  expect(byText('th', 'Housing Burden').parentElement?.textContent).toContain('N/A');
+  expect(byLabel('Comparison table').textContent).toContain('N/A');
   expect(document.body.textContent).not.toMatch(/NaN|Infinity/);
 });
 
@@ -658,7 +671,7 @@ it('selects a period from a rendered Recharts bar', async () => {
 
 it('explains the transaction, yearly totals and monthly totals in the timeline', () => {
   const tooltip = (row: number, column: number) => {
-    const cell = container.querySelectorAll('table')[1].tBodies[0].rows[row].cells[column];
+    const cell = exactTable().tBodies[0].rows[row].cells[column];
     act(() => cell.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })));
     return document.querySelector('[role="tooltip"]')?.textContent?.replace(/\s/g, '');
   };
@@ -765,7 +778,7 @@ it('shows actionable start warnings in the comparison and opens the affected ren
   openScenario('Mortgage');
   const labels = [...document.querySelectorAll('label')].map(label => label.textContent?.trim());
   expect(labels.filter(label => label !== 'Remember on this device').slice(0, 3))
-    .toEqual(['Savings', 'Monthly Income', 'Time Horizon']);
+    .toEqual(['Savings', 'Time Horizon', 'Monthly Income']);
   expect(labels.indexOf('Price')).toBeLessThan(labels.indexOf('Down Payment'));
   expect(labels.indexOf('Interest Rate')).toBeLessThan(labels.indexOf('Down Payment'));
   closeScenario();
@@ -789,12 +802,12 @@ it('shows actionable start warnings in the comparison and opens the affected ren
   expect(container.textContent).not.toContain('is ahead');
   expect(byLabel('View analysis for Cash')).toBeUndefined();
   expect(byLabel('View analysis for Rent')).toBeTruthy();
-  const row = container.querySelectorAll('table')[1].tBodies[0].rows[0];
+  const row = exactTable().tBodies[0].rows[0];
   expect(row.cells[1].textContent).toBe('—');
   expect(row.cells[2].textContent).toMatch(/\d/);
   expect(row.cells[3].textContent).toBe('—');
-  const legends = [...container.querySelectorAll('.recharts-legend-item-text')].map(item => item.textContent);
-  expect(legends).toEqual(['Rent', 'Rent Sunk']);
+  const legends = [...container.querySelectorAll(scenarioLegend)].map(item => item.textContent);
+  expect(legends).toEqual(['Mortgage · no history', 'Rent', 'Cash · no history']);
 });
 
 it('asks for the introductory rate after its period and accepts explicit zero', () => {
@@ -809,7 +822,7 @@ it('asks for the introductory rate after its period and accepts explicit zero', 
   edit('Intro Rate', '0');
   act(() => { vi.advanceTimersByTime(300); });
   expect(scenarioEditor()!.querySelector('[role="alert"]')).toBeNull();
-  expect(byText('h3', 'Finances').closest('section')!.textContent!.replace(/\s/g, '')).toContain('2510');
+  expect(byText('h3', 'Income & budget').closest('section')!.textContent!.replace(/\s/g, '')).toContain('2510');
 });
 
 it('displays the income cap and valid partial history without pretending it is final', async () => {
@@ -820,11 +833,11 @@ it('displays the income cap and valid partial history without pretending it is f
   const mortgage = byLabel('Availability for Mortgage');
   expect(mortgage.querySelector('p')?.textContent).toBe('Stopped in month 10');
   expect(container.textContent).not.toContain('is ahead');
-  const years = container.querySelectorAll('table')[1].tBodies[0].rows;
+  const years = exactTable().tBodies[0].rows;
   expect(years[1].cells[0].textContent).toBe('Month 9');
   expect(years[2].cells[1].textContent).toBe('—');
   click(byText('button', 'Months'));
-  const rows = container.querySelectorAll('table')[1].querySelectorAll('tbody tr');
+  const rows = exactTable().querySelectorAll('tbody tr');
   expect(rows.length).toBe(121);
   expect(rows[9].children[1].textContent).toMatch(/\d/);
   expect(rows[10].children[1].textContent).toBe('—');
@@ -894,7 +907,7 @@ it('renders a genuine zero ahead of negative equity without adding a cash compet
   expect(container.textContent).toMatch(/Rent has the smallest loss/);
   expect(container.textContent).toMatch(/ahead of Mortgage\./);
   expect(container.textContent).not.toMatch(/ahead of Cash|is ahead by/);
-  const netWorth = byText('th', 'Net Worth').closest('tr')!;
+  const netWorth = comparisonHeading('Net Worth').closest('tr')!;
   expect(netWorth.cells[2].textContent).toMatch(/^0\s*zł/);
 });
 
@@ -967,6 +980,36 @@ it('reopens rename for an empty name and allows cancelling permanent deletion', 
   expect(headers()).toContain('Bank');
 });
 
+it('uses the housing color for payments across scenarios and distinguishes deposits from debt', () => {
+  const row = comparisonHeading('Net Worth').closest('tr')!;
+  expect(row.querySelector('.lucide-key-round')).toBeTruthy();
+  for (const name of ['Rent', 'Mortgage']) {
+    const chart = byLabel(`Help: ${name} monthly payments`);
+    expect(chart.querySelector('path[stroke="var(--finance-housing)"]')).toBeTruthy();
+    expect(chart.querySelector('circle')?.getAttribute('fill')).toBe('var(--finance-housing)');
+    click(chart);
+    const icon = document.querySelector('[role="tooltip"] .lucide-house');
+    expect(icon?.getAttribute('style')).toContain('var(--finance-housing)');
+  }
+});
+
+it('keeps the payment summary and gauge on the same month and resets on Escape', () => {
+  const chart = byLabel('Help: Rent monthly payments');
+  const press = (key: string) => act(() => {
+    chart.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key }));
+  });
+  const tooltip = () => document.querySelector('[role="tooltip"]');
+  click(chart);
+  expect(tooltip()?.textContent).toContain('Month 1 · Rent');
+  const initial = chart.textContent;
+  for (let i = 0; i < 12; i++) press('ArrowRight');
+  expect(tooltip()?.textContent).toContain('Month 13 · Rent');
+  expect(chart.textContent).not.toBe(initial);
+  press('Escape');
+  expect(tooltip()).toBeNull();
+  expect(chart.textContent).toBe(initial);
+});
+
 it('never rounds housing burden into a different risk band', () => {
   openScenario('Rent');
   for (const [rent, text] of [
@@ -975,7 +1018,11 @@ it('never rounds housing burden into a different risk band', () => {
   ]) {
     edit('Rent', rent); // Income 10,000 and insurance 10 per month.
     settle();
-    expect(byLabel('Comparison table').textContent).toContain(text);
+    const chart = byLabel('Help: Rent monthly payments');
+    const [percentage, band] = text.split(' · ');
+    expect(chart.textContent).toContain(percentage);
+    click(chart);
+    expect(document.querySelector('[role="tooltip"]')?.textContent?.toLowerCase()).toContain(band);
   }
 });
 
@@ -994,11 +1041,29 @@ it('flags a conflicting introductory period and allows unlocking immediately', (
   expect(field('Intro Period').value).toBe('6');
 });
 
+it('shares payment units between the comparison and timeline in both directions', () => {
+  resetDemo();
+  settle();
+  const overview = byLabel('Monthly payment units').querySelectorAll('button');
+  click(overview[1]);
+  click(byLabel('Timeline metric').querySelectorAll('button')[1]);
+  const timeline = byLabel('Timeline payment units').querySelectorAll('button');
+  expect(timeline[1].getAttribute('aria-pressed')).toBe('true');
+  expect(document.querySelector('[aria-labelledby="timeline-title"] [role="status"]')?.textContent).toContain(' pp');
+  click(timeline[0]);
+  expect(overview[0].getAttribute('aria-pressed')).toBe('true');
+  expect(document.querySelector('[aria-label*="monthly payments in PLN over time"]')).toBeTruthy();
+});
+
 it('explains the same gap from the comparison, both sides and the month control', () => {
   resetDemo();
   settle();
-  expect(byText('th', 'At signing').parentElement?.textContent).toContain(formatMoney(138000));
-  expect(byText('th', 'First month').parentElement?.textContent).toContain(formatMoney(3010));
+  edit('Time Horizon', '10');
+  settle();
+  expect(comparisonHeading('Upfront cash').parentElement?.textContent).toContain(formatMoney(138000));
+  expect(comparisonHeading('Monthly payments vs budget').closest('tr')?.textContent).not.toContain(formatMoney(3010));
+  click(byLabel('Help: Rent monthly payments'));
+  expect(document.querySelector('[role="tooltip"]')?.textContent).toContain(formatMoney(3010));
   expect(byLabel('Help: Home Equity')).toBeUndefined();
   click(byText('button', 'Capital & costs'));
   expect(byLabel('Help: Home Equity')).toBeTruthy();
@@ -1036,11 +1101,12 @@ it('never shows the previous estimate as a preview of invalid or pending terms',
   edit('Savings', '1000');
   settle();
   expect(byText('button', 'Compare two')).toBeUndefined();
-  expect(byText('th', 'First month').parentElement?.textContent).toBe('First month——');
+  expect(comparisonHeading('Monthly payments vs budget').closest('tr')?.querySelectorAll('td')).toHaveLength(2);
+  expect(comparisonHeading('Monthly payments vs budget').closest('tr')?.textContent).not.toMatch(/invested|from portfolio/);
 });
 
 it('uses a single keyboard entry to explore the timeline and opens a persistent cell breakdown', () => {
-  const table = container.querySelectorAll('table')[1];
+  const table = exactTable();
   expect(table.querySelectorAll('td[tabindex="0"]')).toHaveLength(1);
   const first = table.tBodies[0].rows[0].cells[1];
   const next = table.tBodies[0].rows[1].cells[1];

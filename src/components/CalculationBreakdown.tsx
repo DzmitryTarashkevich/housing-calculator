@@ -1,9 +1,9 @@
-import type { MonthlyBreakdown, PeriodItem, PeriodSnapshot, ScenarioTimeSeries, SimulationResult, WaterfallStep } from '../models/types';
+import type { BudgetSchedule, MonthlyBreakdown, PeriodItem, PeriodSnapshot, ScenarioTimeSeries, SimulationResult, WaterfallStep } from '../models/types';
 import { periodSnapshot } from '../logic/engine';
 import { formatMoney, formatRate } from '../utils/helpers';
 import { periodLabel } from '../config/tooltipFormulas';
 
-function details(key: PeriodItem, p: PeriodSnapshot, b: MonthlyBreakdown, budget: number): Record<string, string | number> {
+function details(key: PeriodItem, p: PeriodSnapshot, b: MonthlyBreakdown, schedule: BudgetSchedule, t: number): Record<string, string | number> {
   const { start, end } = p;
   switch (key) {
     case 'startNetWorth':
@@ -17,7 +17,8 @@ function details(key: PeriodItem, p: PeriodSnapshot, b: MonthlyBreakdown, budget
       return { 'Opening Portfolio': start.portfolioValue, Contribution: b.contribution, 'Tax Saving Credited': b.interestDeduction,
         'Rounding Adjustment': b.portfolioRounding, 'Closing Portfolio': end.portfolioValue };
     case 'contribution':
-      return { 'Monthly Budget': budget, 'Housing Payments (subtract)': p.cashFlow, 'Budget − Payments': b.surplus, 'Investment Discipline': formatRate(b.investmentDiscipline) };
+      return { 'Net Income': schedule.income[t], ...(schedule.living[t] || schedule.short[t] ? { 'Living Expenses': schedule.living[t] } : {}),
+        'Monthly Budget': schedule.budget[t], 'Housing Payments (subtract)': p.cashFlow, 'Budget − Payments': b.surplus, 'Investment Discipline': formatRate(b.investmentDiscipline) };
     case 'interestDeduction':
       return { 'Monthly Interest Paid': b.interestPaid, 'Annual Deductible Interest': b.deductibleInterest, 'Closing Portfolio': end.portfolioValue };
     case 'homeAppreciation':
@@ -65,7 +66,7 @@ export function CalculationBreakdownTable({ series, result, snapshot, step }: Pr
       ...p.changes, ...p.payments, startNetWorth: p.start.netWorth, endNetWorth: p.end.netWorth,
       deltaNetWorth: p.deltaNetWorth, housingOutflow: p.housingOutflow,
     }[key];
-    return { t, context: details(key, p, series.breakdown[t], result.budgetBase), amount };
+    return { t, context: details(key, p, series.breakdown[t], result.schedule, t), amount };
   });
   const columns = Object.keys(rows[0].context);
   const heading = 'sticky top-0 z-10 border-b border-edge bg-soft px-2 py-2 text-right font-semibold text-muted whitespace-normal sm:px-3';

@@ -64,7 +64,7 @@ export const Hero: React.FC<HeroProps> = ({ result }) => {
               <h3 id="methodology-values" className="mb-1 font-semibold text-ink">Simulation details</h3>
               <dl className="grid gap-2 sm:grid-cols-2">
                 <div>
-                  <dt>Applied monthly budget (PLN/month)</dt>
+                  <dt>Applied budget in month 1 (PLN)</dt>
                   <dd className="font-semibold tabular-nums text-ink">{formatMoney(result.budgetBase)}</dd>
                 </div>
                 <div>
@@ -77,12 +77,12 @@ export const Hero: React.FC<HeroProps> = ({ result }) => {
             <section aria-labelledby="methodology-budget" className="space-y-3 border-t border-edge pt-4">
               <h3 id="methodology-budget" className="font-semibold text-ink">Budget and investments</h3>
               <ul className="list-disc space-y-1.5 pl-5">
-                <li><strong className="text-ink">Shared budget.</strong> All options start with the same savings and income. The fixed monthly budget covers housing and investments, up to net income. Income outside it is not invested. Utilities are excluded.</li>
+                <li><strong className="text-ink">Shared budget.</strong> All options start with the same savings and income. A fixed amount or income share is capped at net income. With living expenses, the budget equals income less those expenses each month. Income outside the budget is not invested. Utilities are excluded.</li>
                 <li><strong className="text-ink">Auto and Lock.</strong> Auto uses the highest initial mandatory monthly cost among funded offers, assuming immediate move-in and including applicable PMI. Temporary rent and extra payments do not raise it. Lock the applied amount to keep it independent of other offers.</li>
               </ul>
               <ul className="list-disc space-y-1.5 border-t border-edge pl-5 pt-3">
                 <li><strong className="text-ink">Surplus.</strong> Monthly surplus = budget − actual housing payments. Only the share set by the strategy’s investment discipline is invested. The rest of a positive surplus is not included in net worth.</li>
-                <li><strong className="text-ink">Deficit.</strong> A deficit is withdrawn in full from the portfolio. If it cannot cover the payment, the strategy stops before that month. There is no automatic borrowing.</li>
+                <li><strong className="text-ink">Deficit.</strong> A deficit, including any living expenses above income, is withdrawn in full from the portfolio. If it cannot cover the payment, the strategy stops before that month. There is no automatic borrowing.</li>
                 <li><strong className="text-ink">Return.</strong> Net annual return = pre-tax return × (1 − investment tax rate) − turnover drag. The opening portfolio earns one twelfth of this rate each month before contributions or withdrawals. An eligible interest deduction is credited at year-end after that month’s payment is covered.</li>
               </ul>
               <p className="border-t border-edge pt-3"><strong className="text-ink">Cost timing.</strong> Rent and CPI-indexed costs use base prices for the first 12 payments, then change in months 13, 25, 37 and so on. Temporary rent has its own price and growth. Property tax and owner insurance follow CPI from purchase. HOA and maintenance start after the move-in delay.</p>

@@ -10,6 +10,7 @@ import { formatCurrencyShort, formatMoney, formatRate, timelineLabel } from '../
 import { displayNames, scenarioColor, PERIOD_COLORS } from '../config/constants';
 import { periodLabel, labels } from '../config/tooltipFormulas';
 import { PeriodBreakdown } from './PeriodBreakdown';
+import { methods } from './planning/planningEditor';
 import { Modal } from './ui/Modal';
 
 interface ScenarioDeepDiveProps {
@@ -17,6 +18,7 @@ interface ScenarioDeepDiveProps {
   result: SimulationResult;
   input: SimulationInput;
   initialScenario: ScenarioId;
+  initialMonth?: number;
   previous?: boolean;
 }
 
@@ -29,8 +31,13 @@ function Parameters({ series: s, input, result, scenario }: Pick<ScenarioDeepDiv
   const values: Record<string, string> = {
     'Initial Savings': formatMoney(s.breakdown[0].portfolioStart),
     Horizon: `${input.horizonYears} years`,
-    'Requested Budget': `${formatMoney(result.requestedBudget)} (${input.user.maxHousingBudget === undefined ? 'automatic' : 'manual'})`,
-    'Monthly Budget': `${formatMoney(result.budgetBase)}${result.incomeLimited ? ' · income cap' : ''}`,
+    ...(input.user.plan ? {
+      'Budget Method': methods[input.user.plan.mode],
+      'Scheduled Changes': String(input.user.plan.events.length),
+    } : {
+      'Requested Budget': `${formatMoney(result.requestedBudget)} (${input.user.maxHousingBudget === undefined ? 'automatic' : 'manual'})`,
+    }),
+    'Month 1 Budget': `${formatMoney(result.schedule.budget[1])}${result.incomeLimited ? ' · income cap' : ''}`,
     'Investment Discipline': formatRate(s.breakdown[0].investmentDiscipline),
     'Investment Return': formatRate(macro.investmentReturnAnnualPreTax),
     'Investment Tax': formatRate(tax.taxRateInvestments),
@@ -93,11 +100,11 @@ function Parameters({ series: s, input, result, scenario }: Pick<ScenarioDeepDiv
   );
 }
 
-export function ScenarioDeepDive({ previous, onClose, result, input, initialScenario }: ScenarioDeepDiveProps) {
+export function ScenarioDeepDive({ previous, onClose, result, input, initialScenario, initialMonth }: ScenarioDeepDiveProps) {
   const [selected, setSelected] = useState(initialScenario);
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(Math.max(0, (initialMonth ?? 1) - 1));
   const [mode, setMode] = useState<PeriodMode>('period');
-  const [granularity, setGranularity] = useState<Granularity>('yearly');
+  const [granularity, setGranularity] = useState<Granularity>(initialMonth ? 'monthly' : 'yearly');
   const [group, setGroup] = useState<PeriodGroup>('changes');
   const names = displayNames(result.scenarioList);
   const available = result.scenarioList.map(s => s.id).filter(id => result.scenarios[id]);
@@ -130,7 +137,11 @@ export function ScenarioDeepDive({ previous, onClose, result, input, initialScen
             <h2 className="text-lg font-semibold">Scenario analysis</h2>
             <div role="group" aria-label="Scenario" className="segments max-h-24 overflow-auto">
               {available.map(key => <button key={key} className="segment max-w-48" aria-pressed={key === id} title={names[key]}
-                onClick={() => { setSelected(key); setIndex(0); }}><span aria-hidden="true" className="mr-1.5 size-2 shrink-0 rounded-full" style={{ background: scenarioColor(key) }}/><span className="truncate">{names[key]}</span></button>)}
+                onClick={() => {
+                  setSelected(key);
+                  setIndex(Math.max(0, Math.ceil(Math.min(p?.monthEnd ?? 0, (result.scenarios[key]?.netWorth.length ?? 1) - 1)
+                    / (granularity === 'yearly' ? 12 : 1)) - 1));
+                }}><span aria-hidden="true" className="mr-1.5 size-2 shrink-0 rounded-full" style={{ background: scenarioColor(key) }}/><span className="truncate">{names[key]}</span></button>)}
             </div>
           </div>
           <button onClick={onClose} aria-label="Close scenario details" className="control control-quiet"><X size={20} aria-hidden="true" /></button>
@@ -152,7 +163,7 @@ export function ScenarioDeepDive({ previous, onClose, result, input, initialScen
               ))}
             </dl>
           </div>
-          <details className="space-y-1 text-[0.8125rem] leading-5 text-muted" open={!last}>
+          <details className="space-y-1 text-[0.8125rem] leading-5 text-muted" open={!last || initialMonth === 0}>
             <summary className="min-h-6 cursor-pointer font-medium text-accent">Start · Net Worth {formatMoney(s.netWorth[0])}</summary>
             <p>Savings {formatMoney(b.portfolioStart)}. {owner
               ? `${s.mortgageBalance[0] ? 'Down payment' : 'Purchase price'} ${formatMoney(b.downPayment)}. Purchase fees ${formatMoney(b.buyClosingCosts)}.`
@@ -226,6 +237,19 @@ export function ScenarioDeepDive({ previous, onClose, result, input, initialScen
               </ul>
               <p className="mt-2 text-xs text-muted">Select a bar or use the arrows to inspect a period. {group === 'changes' ? 'The line shows the net change in wealth.' : 'The line shows total housing payments as negative amounts.'}</p>
             </div>
+            <dl className="grid gap-2 border-t border-edge pt-3 text-sm sm:grid-cols-3">
+              {Object.entries({
+                'Net income': result.schedule.income,
+                'Housing & investing budget': result.schedule.budget,
+                'Housing payments': s.cashFlow,
+              }).map(([label, series]) => {
+                const amount = series.slice(p.monthStart, p.monthEnd + 1).reduce((sum, n) => sum + n, 0);
+                return <div key={label}>
+                  <dt className="text-xs text-muted">{p.label} · {label}</dt>
+                  <dd className={amount < 0 ? 'text-danger' : 'font-semibold'}>{formatMoney(amount)}</dd>
+                </div>;
+              })}
+            </dl>
             <PeriodBreakdown key={`${id}-${group}-${granularity}-${mode}`} snapshot={p} mode={mode} group={group} series={s} result={result} input={input} scenario={scenario} />
           </>}
           <Parameters input={input} result={result} series={s} scenario={scenario} />

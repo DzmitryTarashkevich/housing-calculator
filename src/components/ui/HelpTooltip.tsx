@@ -4,13 +4,22 @@ import { HelpCircle } from 'lucide-react';
 
 interface HelpTooltipProps {
   label: string;
-  content: string;
+  content: React.ReactNode;
+  onDismiss?: () => void;
+  onKeyDown?: React.KeyboardEventHandler<HTMLButtonElement>;
+  triggerClassName?: string;
+  children?: React.ReactNode;
 }
 
-export function HelpTooltip({ label, content }: HelpTooltipProps) {
+export function HelpTooltip({ label, content, children, onDismiss, onKeyDown, triggerClassName }: HelpTooltipProps) {
   const id = useId();
   const [position, setPosition] = useState<{ top: number; left: number; above: boolean; container: HTMLElement }>();
   const buttonRef = useRef<HTMLButtonElement>(null);
+
+  const visible = !!position;
+  useEffect(() => {
+    if (!visible) onDismiss?.();
+  }, [visible, onDismiss]);
 
   useEffect(() => {
     if (!position) return;
@@ -56,14 +65,22 @@ export function HelpTooltip({ label, content }: HelpTooltipProps) {
         type="button"
         aria-label={`Help: ${label}`}
         aria-describedby={position ? id : undefined}
-        className="-my-0.5 inline-flex size-6 shrink-0 cursor-help items-center justify-center rounded-full text-muted hover:text-ink"
+        onKeyDown={event => {
+          onKeyDown?.(event);
+          if (!position && event.defaultPrevented) show(event.currentTarget);
+        }}
+        className={triggerClassName ?? (children ? 'inline-flex shrink-0 cursor-help items-center justify-center rounded-sm' :
+          '-my-0.5 inline-flex size-6 shrink-0 cursor-help items-center justify-center rounded-full text-muted hover:text-ink')}
         onFocus={e => show(e.currentTarget)}
         onBlur={() => setPosition(undefined)}
         onPointerEnter={e => { if (e.pointerType === 'mouse') show(e.currentTarget); }}
-        onPointerLeave={e => { if (e.relatedTarget !== document.getElementById(id)) hideIfNotFocused(); }}
+        onPointerLeave={e => {
+          if (onDismiss) setPosition(undefined);
+          else if (e.relatedTarget !== document.getElementById(id)) hideIfNotFocused();
+        }}
         onClick={e => { e.currentTarget.focus(); show(e.currentTarget); }}
       >
-        <HelpCircle className="w-4 h-4" />
+        {children ?? <HelpCircle className="w-4 h-4" />}
       </button>
       
       {position && createPortal(

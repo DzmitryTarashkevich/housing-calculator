@@ -1,27 +1,18 @@
-import { lazy, Suspense, useContext, useState } from 'react';
+import { Suspense, useContext, useState } from 'react';
 import { ArrowLeftRight, Banknote, ChartNoAxesCombined, ChevronDown, ChevronUp, Columns2, KeyRound, Landmark, Pencil, Plus, X } from 'lucide-react';
 import type { SimulationResult, SimulationInput, Scenario, ScenarioId, ScenarioKind } from '../models/types';
+import { timelineGap } from '../logic/timeline';
 import { formatMoney, formatRate } from '../utils/helpers';
 import { displayNames, scenarioColor, SCENARIO_LABELS } from '../config/constants';
-import { comparableIds, costAtStart } from '../logic/comparison';
+import { comparableIds } from '../logic/comparison';
 import { PairComparison } from './PairComparison';
 import { ActiveLocks } from './TermLocks';
 import { effectiveScenario, type TermKey } from '../logic/lockedTerms';
-import { getAffordabilityStatus, roundMoney } from '../logic/engine';
-import { ScenarioAvailability } from './ScenarioAvailability';
 import { Modal } from './ui/Modal';
-import { HelpTooltip } from './ui/HelpTooltip';
 import { SettingsMenu } from './ui/SettingsDisclosure';
 import { InputIssueContext } from './ui/fieldIssue';
-
-function DetailsUnavailable() {
-  return <p role="status" className="p-4 text-sm">Could not load scenario details. Reload the page to try again.</p>;
-}
-
-const ScenarioDeepDive = lazy(() => import('./ScenarioDeepDive').then(
-  module => ({ default: module.ScenarioDeepDive }),
-  () => ({ default: DetailsUnavailable }),
-));
+import { ScenarioDeepDive } from './LazyScenarioAnalysis';
+import { OverviewRows } from './overview/OverviewRows';
 
 export interface ComparisonSnapshot {
   result: SimulationResult;
@@ -41,31 +32,6 @@ interface ComparisonBreakdownProps {
 }
 
 const scenarioIcons = { mortgage: Landmark, rent: KeyRound, cash: Banknote };
-
-const costs = [
-  ['At signing', 'Down payment or cash price plus purchase fees. For rentals, the full deposit plus any agent fee.', costAtStart],
-  ['First month', 'All housing payments, including fees, extra repayments and temporary rent. The second amount shows what you invest or withdraw. Both can change later.',
-    (data: SimulationResult, id: ScenarioId) => data.scenarios[id]?.cashFlow[1]],
-] as const;
-
-const rows = [
-  ['equity', 'Home Equity', 'Home value less mortgage balance, selling costs and applicable capital gains tax.'],
-  ['portfolioValue', 'Investment Portfolio', 'Savings left after closing, adjusted for returns, contributions, withdrawals and interest deductions.'],
-  ['depositAsset', 'Recoverable Deposit', 'An asset from the start. Counted once and unavailable for monthly payments.'],
-  ['sunkCosts', 'Total Sunk Costs', 'Purchase or agent fees plus running costs including interest, PMI and temporary rent. Not deducted again.'],
-] as const;
-
-const burdenColor = {
-  safe: 'text-positive',
-  moderate: 'text-caution',
-  risky: 'text-danger',
-};
-
-function burdenLabel(burden: number) {
-  const rounded = burden.toFixed(1);
-  return getAffordabilityStatus(Number(rounded)) === getAffordabilityStatus(burden)
-    ? `${rounded}%` : `<${Number(rounded)}%`;
-}
 
 function offerSummary(s: Scenario) {
   const rate = (n?: number) => n !== undefined && Number.isFinite(n) ? formatRate(n) : '—';
@@ -136,11 +102,11 @@ export function ComparisonBreakdown({ input, snapshot, selectedId, onEdit, onUnl
             <p className="text-lg font-semibold tracking-tight tabular-nums sm:text-xl">
               {titles[comparison.leader]} {loss?.[comparison.leader] !== undefined
                 ? 'has the smallest loss.'
-                : `is ahead by ${formatMoney(comparison.margin)}.`}
+                : `is ahead by ${timelineGap(comparison.margin, 'netWorth', false)}.`}
             </p>
             <p className="text-[0.8125rem] text-muted">
               After {snapshot?.input.horizonYears} years,{' '}
-              {loss?.[comparison.leader] !== undefined ? `${formatMoney(comparison.margin)} ahead of ` : 'compared with '}
+              {loss?.[comparison.leader] !== undefined ? `${timelineGap(comparison.margin, 'netWorth', false)} ahead of ` : 'compared with '}
               {names(comparison.runnersUp)}.
             </p>
           </>}
@@ -171,10 +137,10 @@ export function ComparisonBreakdown({ input, snapshot, selectedId, onEdit, onUnl
       {included.length > 0 && <>
       <div className="overflow-x-auto overscroll-x-contain" tabIndex={0} role="region" aria-label="Comparison table">
         <table aria-label="Scenario comparison" className="comparison-grid w-full table-fixed text-left tabular-nums"
-          style={{ minWidth: `${9.5 + included.length * 13.25}rem` }}>
+          style={{ minWidth: `${10.5 + included.length * 15}rem` }}>
           <thead>
             <tr className="border-b border-edge">
-              <th scope="col" className="w-38 px-3 py-2 text-xs font-medium text-muted sm:px-5">Scenario</th>
+              <th scope="col" className="w-42 px-3 py-2 text-xs font-medium text-muted sm:px-4">Scenario</th>
               {included.map(s => {
                 const { id, kind } = s;
                 const name = draftNames[id];
@@ -208,80 +174,9 @@ export function ComparisonBreakdown({ input, snapshot, selectedId, onEdit, onUnl
               })}
             </tr>
           </thead>
-          <tbody>
-            {expanded && rows.map(([key, label, tooltip]) => (
-              <tr key={key} className="border-t border-edge text-sm">
-                <th scope="row" className="px-3 py-1 text-xs font-medium text-muted sm:pl-5">
-                  <span className="inline-flex items-center">{label}<HelpTooltip label={label} content={tooltip} /></span>
-                </th>
-                {included.map(({ id, kind }) => {
-                  const applicable = key === 'equity' ? kind !== 'rent' : key !== 'depositAsset' || kind === 'rent';
-                  const value = result && applicable ? result.scenarios[id]?.[key][result.horizonMonths] : undefined;
-                  return <td key={id} className="px-3 py-1.5 [overflow-wrap:anywhere]">
-                    {value === undefined ? '—' : formatMoney(value)}
-                  </td>;
-                })}
-              </tr>
-            ))}
-            <tr className="border-t border-edge">
-              <th scope="row" className="py-3.5 pr-1 pl-3 align-top text-sm font-semibold sm:pl-5">
-                <span className="inline-flex items-center">Net Worth<HelpTooltip label="Net Worth" content="At the chosen horizon, add the portfolio and recoverable deposit to home equity after mortgage debt, sale fees and tax." /></span>
-              </th>
-              {included.map(s => {
-                const { id } = s;
-                const value = result?.metrics.finalNetWorth[id];
-                const state = result?.availability[id];
-                const savingsLoss = loss?.[id];
-                return <td key={id} className={`border-l border-edge px-3 py-2.5 align-top [overflow-wrap:anywhere] ${selectedId === id ? 'bg-accent-soft' : ''}`}>
-                  <div className="@container">
-                    {value === undefined ? state
-                      ? <ScenarioAvailability name={draftNames[id]} scenario={s} state={state} goTo={current ? goTo : undefined} />
-                      : <span className="text-muted">—</span>
-                      : <div className={`text-lg font-semibold tracking-tight @min-[13rem]:text-xl @min-[15rem]:text-2xl ${comparison?.kind === 'leader' && comparison.leader === id ? 'text-accent' : ''}`}>{formatMoney(value)}</div>}
-                    {savingsLoss !== undefined && <p className="mt-1 text-xs text-danger">
-                      {formatMoney(savingsLoss)} below starting savings
-                    </p>}
-                  </div>
-                </td>;
-              })}
-            </tr>
-            {costs.map(([label, help, read]) => (
-              <tr key={label} className="border-t border-edge text-sm">
-                <th scope="row" className="py-2 pr-1 pl-3 text-[0.8125rem] font-medium text-muted sm:pl-5">
-                  <span className="inline-flex items-center">{label}<HelpTooltip label={label} content={help}/></span>
-                </th>
-                {included.map(({ id }) => {
-                  const value = result && read(result, id);
-                  const flow = label === 'First month' ? result?.scenarios[id]?.investContribution[1] : undefined;
-                  return <td key={id} className="px-3 py-1.5 font-medium [overflow-wrap:anywhere]">
-                    <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-                      {value === undefined ? '—' : formatMoney(value)}
-                      {flow !== undefined && <span className={`text-xs font-normal ${roundMoney(flow) < 0 ? 'text-caution' : 'text-muted'}`}>
-                        {formatMoney(Math.abs(flow))} {roundMoney(flow) < 0 ? 'withdrawn' : 'invested'}
-                      </span>}
-                    </div>
-                  </td>;
-                })}
-              </tr>
-            ))}
-            <tr className="border-t border-edge text-[0.8125rem]">
-              <th scope="row" className="py-2 pr-1 pl-3 font-medium text-muted sm:pl-5">
-                <span className="inline-flex items-center">Housing Burden
-                  <HelpTooltip label="Housing Burden" content="First monthly housing payment divided by income. Model guidelines only. Below 30% is safe, 30% to under 40% is moderate, 40% and above is risky." />
-                </span>
-              </th>
-              {included.map(({ id }) => {
-                const burden = current ? result?.housingBurden[id] : undefined;
-                const status = burden === undefined ? undefined : getAffordabilityStatus(burden);
-                return <td key={id} className={`border-l border-edge px-3 py-2 ${selectedId === id ? 'bg-accent-soft' : ''}`}>
-                  {status && burden !== undefined
-                    ? <span className={`${burdenColor[status]} inline-block rounded-md bg-current/8 px-1.5 py-0.5 font-medium capitalize`}>{burdenLabel(burden)} · {status}</span>
-                    : <span className="text-muted">{current ? 'N/A' : '—'}</span>}
-                </td>;
-              })}
-            </tr>
-          </tbody>
-          {(result?.historyLength || expanded) ? <tfoot>
+          <OverviewRows scenarios={included} names={draftNames} result={result} resultInput={snapshot?.input ?? input}
+            current={current} expanded={expanded} selectedId={selectedId} goTo={goTo} />
+          <tfoot>
             <tr className="border-t border-edge">
               <th scope="row" className="rounded-bl-xl px-2 py-2 text-[0.8125rem] font-medium">
                 {ranking.length > 0 || expanded
@@ -302,7 +197,7 @@ export function ComparisonBreakdown({ input, snapshot, selectedId, onEdit, onUnl
                   : <p className="text-center text-xs text-muted">{result ? 'No history' : '—'}</p>}
               </td>)}
             </tr>
-          </tfoot> : null}
+          </tfoot>
         </table>
       </div>
       </>}

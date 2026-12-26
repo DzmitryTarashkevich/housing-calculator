@@ -26,7 +26,7 @@ export function newScenario(kind: ScenarioKind, id: string, propertyId: string):
 
 export const POLAND_DEFAULTS: SimulationInput = {
   user: { initialSavings: 180000, monthlyNetIncome: 12000, maxHousingBudget: 5000 },
-  horizonYears: 10,
+  horizonYears: 25,
   macro: { cpiAnnual: 0.025, homeAppreciationAnnual: 0.03, investmentReturnAnnualPreTax: 0.06, taxDragTurnoverPct: 0 },
   tax: {
     countryCode: 'PL', taxRateInvestments: 0.19, capitalGainsTaxRate: 0.19, capitalGainsExemptionAfterYears: 5,

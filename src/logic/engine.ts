@@ -1,3 +1,4 @@
+import { makeSchedule, planError, staticPlan } from './planning';
 import { effectiveScenario, validLocks } from './lockedTerms';
 import type {
   SimulationInput,
@@ -67,6 +68,11 @@ export function validateInput(input: SimulationInput): InputIssue | undefined {
   amount('monthlyNetIncome', 'Monthly Income', user.monthlyNetIncome);
   amount('horizonYears', 'Time Horizon', input.horizonYears, 3, 30, true);
   amount('maxHousingBudget', 'Monthly Budget', user.maxHousingBudget ?? 0);
+  if (!issue && user.plan !== undefined) {
+    const error = planError(user.plan, input.horizonYears * 12);
+    if (error) fail('maxHousingBudget', error);
+    else if (user.monthlyNetIncome !== user.plan.income) fail('monthlyNetIncome', 'Enter the starting net income used in the plan.');
+  }
   percent('investmentReturnAnnualPreTax', 'Investment Return', macro.investmentReturnAnnualPreTax, -100);
   if (hasBuyers) percent('homeAppreciationAnnual', 'Home Appreciation', macro.homeAppreciationAnnual, -100);
   percent('taxRateInvestments', 'Investment Tax', tax.taxRateInvestments);
@@ -203,9 +209,11 @@ function cappedPrincipal(balance: number, requested: number) {
   return cents(balance - requested) <= 0 ? balance : requested;
 }
 
+export const burdenThresholds = { moderate: 30, risky: 40 } as const;
+
 export function getAffordabilityStatus(burdenPct: number) {
-  if (burdenPct < 30) return 'safe';
-  if (burdenPct < 40) return 'moderate';
+  if (burdenPct < burdenThresholds.moderate) return 'safe';
+  if (burdenPct < burdenThresholds.risky) return 'moderate';
   return 'risky';
 }
 
@@ -428,8 +436,12 @@ export function runSimulation(input: SimulationInput): SimulationResult {
     automaticBudget = Math.max(automaticBudget, start.base);
     funded.push(start);
   }
-  const requestedBudget = user.maxHousingBudget ?? automaticBudget;
-  const budgetBase = Math.min(requestedBudget, user.monthlyNetIncome);
+  // The same calendar funds all offers, including a scenario that stops early.
+  const plan = user.plan ?? staticPlan(user.monthlyNetIncome, user.maxHousingBudget ?? automaticBudget);
+  const schedule = makeSchedule(plan, N);
+  const requestedBudget = plan.mode === 1 ? schedule.income[1] * schedule.amount[1] / 100
+    : plan.mode === 2 ? schedule.budget[1] : schedule.amount[1];
+  const budgetBase = schedule.budget[1];
 
   function simulate(start: ReturnType<typeof prepare>, s: ScenarioTimeSeries): ScenarioAvailability {
     const { scenario, property, propertyTaxYear, loan } = start;
@@ -479,14 +491,14 @@ export function runSimulation(input: SimulationInput): SimulationResult {
 
       const expenses = b.pmiPaid + b.rentPaid + b.propertyTax + b.insurance + b.hoa + b.maintenanceCost;
       const due = b.mortgagePayment + b.extraPrincipal + expenses;
-      b.surplus = budgetBase - due;
+      b.surplus = schedule.budget[t] - due;
       b.investmentDiscipline = scenario.investmentDiscipline;
       b.contribution = b.surplus < 0 ? b.surplus : b.surplus * b.investmentDiscipline;
       b.portfolioStart = s.portfolioValue[t - 1];
       b.investmentGain = b.portfolioStart * effectiveInvestmentRate / 12;
       const remaining = b.portfolioStart + b.investmentGain + b.contribution;
       const missing = roundMoney(-remaining);
-      if (missing > 0) return { status: 'shortfall', month: t, required: roundMoney(due), missing };
+      if (missing > 0) return { status: 'shortfall', month: t, required: roundMoney(due + schedule.short[t]), missing };
 
       // A year-end refund is credited only after the payment is covered.
       yearlyInterest += b.interestPaid;
@@ -521,13 +533,13 @@ export function runSimulation(input: SimulationInput): SimulationResult {
     const s = scenarios[id]!;
     availability[id] = simulate(start, s);
     historyLength = Math.max(historyLength, s.netWorth.length);
-    if (user.monthlyNetIncome > 0 && s.cashFlow[1] !== undefined) {
-      housingBurden[id] = s.cashFlow[1] / user.monthlyNetIncome * 100;
+    if (schedule.income[1] > 0 && s.cashFlow[1] !== undefined) {
+      housingBurden[id] = s.cashFlow[1] / schedule.income[1] * 100;
     }
   }
   return {
-    horizonMonths: N, historyLength, availability, housingBurden,
-    requestedBudget, budgetBase, incomeLimited: cents(requestedBudget - budgetBase) > 0, effectiveInvestmentRate,
+    horizonMonths: N, historyLength, availability, housingBurden, schedule,
+    requestedBudget, budgetBase, incomeLimited: schedule.capped[1], effectiveInvestmentRate,
     scenarioList, scenarios, metrics: finalMetrics(scenarios, funded.map(s => s.scenario.id), N, user.initialSavings),
   };
 }

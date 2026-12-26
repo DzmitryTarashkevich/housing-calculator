@@ -5,7 +5,7 @@ import { cents, runSimulation } from './engine';
 import { comparableIds, comparePair, costAtStart } from './comparison';
 
 it('reconciles the displayed gap in grosz every month, including closing, crossover and exemption', () => {
-  const result = runSimulation(POLAND_DEFAULTS);
+  const result = runSimulation({ ...POLAND_DEFAULTS, horizonYears: 10 });
   const pair = comparePair(result, 's1', 's2')!;
   expect(pair.history[0]).toBe(-30000);
   expect(pair.history[52]).toBe(-453.89);

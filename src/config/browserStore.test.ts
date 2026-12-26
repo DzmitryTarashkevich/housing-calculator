@@ -1,3 +1,4 @@
+import { familyExample } from '../logic/planning';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { INPUT_SCHEMA_VERSION, type SimulationInput } from '../models/types';
 import { POLAND_DEFAULTS } from './defaults';
@@ -244,4 +245,21 @@ it('opens v1 without rewriting it, then round-trips locks separately from the or
     expect(preserved(loadInput(store)).reason).toBe('unreadable');
     expect(store.getItem(INPUT_STORAGE_KEY)).toBe(bad);
   }
+});
+
+it('keeps v2 budgets intact, saves monthly plans and preserves invalid stored schedules', () => {
+  const input = sample();
+  const raw = JSON.stringify({ version: 2, input });
+  const store = memoryStore({ [INPUT_STORAGE_KEY]: raw });
+  expect(ready(loadInput(store)).input).toEqual(input);
+  expect(store.getItem(INPUT_STORAGE_KEY)).toBe(raw);
+  const plan = familyExample();
+  Object.assign(input.user, { plan, monthlyNetIncome: plan.income, maxHousingBudget: plan.amounts[0] });
+  expect(writeInput(store, input)).toBe(true);
+  expect(ready(loadInput(store)).input).toEqual(input);
+  plan.events[0].start = -1;
+  const invalid = JSON.stringify({ version: INPUT_SCHEMA_VERSION, input });
+  store.setItem(INPUT_STORAGE_KEY, invalid);
+  expect(preserved(loadInput(store)).reason).toBe('unreadable');
+  expect(store.getItem(INPUT_STORAGE_KEY)).toEqual(invalid);
 });

@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import type { TermKey } from '../logic/lockedTerms';
 import { newProperty, newScenario } from '../config/defaults';
@@ -8,6 +8,8 @@ import { ComparisonBreakdown, type ComparisonSnapshot } from './ComparisonBreakd
 import { InputPanel, type InputPersistence } from './InputPanel';
 import { ScenarioEditor } from './ScenarioEditor';
 import { InputIssueContext } from './ui/fieldIssue';
+import { PaymentUnitContext } from './paymentUnit';
+import type { PaymentUnit } from './overview/paymentData';
 
 interface CalculatorWorkspaceProps {
   input: SimulationInput;
@@ -38,6 +40,7 @@ function focusField(field: string) {
 }
 
 export function CalculatorWorkspace({ input, onChange, snapshot, error, selectedId, onSelect, persistence, children }: CalculatorWorkspaceProps) {
+  const paymentUnit = useState<PaymentUnit>('money');
   const { scenarios, properties } = input;
   const index = scenarios.findIndex(s => s.id === selectedId);
   const selected = scenarios[index];
@@ -140,11 +143,13 @@ export function CalculatorWorkspace({ input, onChange, snapshot, error, selected
     <div className="grid items-start gap-4 lg:grid-cols-[19rem_minmax(0,1fr)] lg:gap-5">
       <InputPanel input={input} onChange={onChange} result={snapshot?.result} current={current} persistence={persistence} />
       <div className="min-w-0 space-y-4 lg:space-y-5">
-        <ComparisonBreakdown input={input} snapshot={snapshot} selectedId={selected?.id} goTo={goTo}
-          onEdit={id => goTo('scenario-editor-title', id)}
-          onUnlock={toggleLock} onToggle={toggleIncluded} onDelete={deleteScenario}
-          onAdd={add} />
-        {children}
+        <PaymentUnitContext.Provider value={paymentUnit}>
+          <ComparisonBreakdown input={input} snapshot={snapshot} selectedId={selected?.id} goTo={goTo}
+            onEdit={id => goTo('scenario-editor-title', id)}
+            onUnlock={toggleLock} onToggle={toggleIncluded} onDelete={deleteScenario}
+            onAdd={add} />
+          {children}
+        </PaymentUnitContext.Provider>
       </div>
     </div>
     {selected && <ScenarioEditor result={current ? snapshot?.result : undefined} key={selected.id} scenario={selected} name={displayNames(selected.enabled ? included : scenarios)[selected.id]}

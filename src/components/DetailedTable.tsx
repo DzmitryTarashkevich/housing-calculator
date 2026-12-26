@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { Download, X } from 'lucide-react';
+import { ChartNoAxesCombined, Download, X } from 'lucide-react';
+import { timelineFormat } from '../logic/timeline';
 import type { PeriodSnapshot, ScenarioId, SimulationResult } from '../models/types';
 import { periodSnapshot } from '../logic/engine';
 import { exportToCSV } from '../logic/export';
@@ -13,6 +14,8 @@ interface DetailedTableProps {
   result: SimulationResult;
   timeUnit: 'year' | 'month';
   exportDisabled?: boolean;
+  embedded?: boolean;
+  onAnalysis?: (id: string, t: number) => void;
 }
 
 interface BreakdownData {
@@ -93,7 +96,7 @@ function BreakdownTooltip({ data, previous, onLeave }: { data: TooltipData; prev
   );
 }
 
-export function DetailedTable({ result, timeUnit, exportDisabled }: DetailedTableProps) {
+export function DetailedTable({ result, timeUnit, exportDisabled, embedded, onAnalysis }: DetailedTableProps) {
   const [tooltip, setTooltip] = useState<TooltipData | null>(null);
   const [selected, setSelected] = useState<BreakdownData | null>(null);
   const [position, setPosition] = useState<Position>({ row: 0, col: 0 });
@@ -193,14 +196,14 @@ export function DetailedTable({ result, timeUnit, exportDisabled }: DetailedTabl
 
   return (
     <div>
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+      {!embedded && <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-semibold">{timeUnit === 'year' ? 'Yearly' : 'Monthly'} Breakdown</h3>
         <button disabled={exportDisabled || !months.length}
           onClick={() => downloadCSV(exportToCSV(result), `housing-analysis-${new Date().toISOString().split('T')[0]}.csv`)}
           className="control control-secondary">
           <Download size={15} aria-hidden="true" />Export CSV
         </button>
-      </div>
+      </div>}
       <p className="mb-2 text-xs text-muted">
         Use arrow keys to explore. Click or press Enter for details.
         {' '}Partial years show the last paid month. CSV includes every month.
@@ -253,7 +256,7 @@ export function DetailedTable({ result, timeUnit, exportDisabled }: DetailedTabl
                       onBlur={() => setTooltip(null)}
                       onClick={e => open(e.currentTarget, row, col)}
                       onKeyDown={e => navigate(e, row, col)}>
-                      {formatMoney(value)}
+                      {timelineFormat(value, 'netWorth', true)}
                     </td>
                   );
                 })}
@@ -279,6 +282,12 @@ export function DetailedTable({ result, timeUnit, exportDisabled }: DetailedTabl
             {exportDisabled && <p className="mb-2 text-caution">Previous results</p>}
             <Breakdown data={dialog} />
           </div>
+          {onAnalysis && <footer className="border-t border-edge px-4 py-2">
+            <button className="control control-edit" onClick={() => {
+              setSelected(null);
+              onAnalysis(dialog.id, dialog.period.monthEnd);
+            }}><ChartNoAxesCombined size={16}/> View analysis</button>
+          </footer>}
         </div>
       </Modal>}
     </div>

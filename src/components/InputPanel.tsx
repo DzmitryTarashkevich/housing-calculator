@@ -1,8 +1,12 @@
-import { Plus, RotateCcw, SlidersHorizontal, X } from 'lucide-react';
+import { useState } from 'react';
+import { AdvancedPlanning } from './planning/AdvancedPlanning';
+import { staticPlan } from '../logic/planning';
+import { useFieldIssue } from './ui/fieldIssue';
+import { ChartLine, Wallet, Plus, RotateCcw, SlidersHorizontal, X } from 'lucide-react';
 import type { PropertyInputs, SimulationInput, SimulationResult } from '../models/types';
 import { displayNames } from '../config/constants';
 import { applicableSettings } from '../logic/engine';
-import { formatMoney, formatRate } from '../utils/helpers';
+import { formatMoney, formatRate, formatWholeMoney } from '../utils/helpers';
 import { Field, Input } from './ui/Input';
 import { SettingsDisclosure } from './ui/SettingsDisclosure';
 import { action, fieldGrid as grid, fields, rowAction, select } from './ui/settingsFields';
@@ -33,7 +37,9 @@ const groupLabel = 'eyebrow';
 
 export function InputPanel({ input, onChange, result, current, persistence }: InputPanelProps) {
   const { user, scenarios, properties, tax, macro } = input;
-  const automatic = user.maxHousingBudget === undefined;
+  const [editing, setEditing] = useState(false);
+  const automatic = !user.plan && user.maxHousingBudget === undefined;
+  const planIssue = useFieldIssue('common-maxHousingBudget');
   const { hasBuyers, hasDelay, hasMortgage, used } = applicableSettings(input);
   const names = displayNames(scenarios);
   const propertyNames = displayNames(properties);
@@ -115,31 +121,58 @@ export function InputPanel({ input, onChange, result, current, persistence }: In
       <h3 className={heading}>Finances</h3>
       <div className={grid}>
         {profile('initialSavings', 'Savings', 'PLN', 'Each alternative starts with the same capital before any transaction.')}
-        {profile('monthlyNetIncome', 'Monthly Income', 'PLN/mo', 'Net monthly income caps the budget. Income outside the budget is not automatically invested.')}
-      </div>
-      <div className={grid}>
-        {automatic ? <Field label="Monthly Budget" tooltip="Auto uses the highest initial mandatory cost of the scenarios you can start, assuming immediate move-in. Extra payments and temporary rent are excluded. Lock to set your own amount.">
-          <p className="flex min-h-9 items-center rounded-md bg-soft px-2.5 text-sm text-muted"
-            title="Based on active offers">Automatic</p>
-        </Field> : profile('maxHousingBudget', 'Monthly Budget', 'PLN/mo', 'Shared monthly amount for housing and investing. Auto ties it to the most expensive initial mandatory payment.')}
         {fields('common', input, onChange)('horizonYears', 'Time Horizon', 'years', 'Use the same comparison period for all scenarios.')}
       </div>
-      <div className="flex items-center justify-between gap-2 rounded-md bg-soft px-2.5 py-1.5">
-        <p className="min-w-0 text-xs text-muted">
-          Applied budget <strong className="block text-sm font-semibold text-ink tabular-nums [overflow-wrap:anywhere]">
-            {current && result ? `${formatMoney(result.budgetBase)}/mo` : '—'}
-          </strong>
-        </p>
+      {scenarios.some(s => s.enabled && s.kind === 'mortgage' && (input.lockedTerms?.mortgageTermYears ?? s.mortgageTermYears) > input.horizonYears) &&
+        <p className="text-xs text-muted">The comparison ends before a mortgage term. Net worth includes any remaining debt.</p>}
+    </section>
+    <section className={section}>
+      <h3 className={`${heading} flex items-center gap-2`}><Wallet size={16} aria-hidden="true" className="text-muted" />Income &amp; budget</h3>
+      <div className={grid}>
+        <Input id="common-monthlyNetIncome" type="number" step="any" label="Monthly Income" suffix="PLN/mo"
+          tooltip="Starting net pay before scheduled changes. All scenarios share one plan."
+          value={user.monthlyNetIncome} onChange={e => {
+            const income = e.currentTarget.valueAsNumber;
+            onChange({ ...input, user: { ...user, monthlyNetIncome: income, plan: user.plan && { ...user.plan, income } } });
+          }} />
+        {user.plan || automatic ? <Field label="Budget" tooltip={automatic
+          ? 'Auto uses the highest mandatory first payment among offers you can start, assuming immediate move-in. It excludes temporary rent and extra principal.'
+          : 'Month 1 after scheduled changes. This amount is shared across scenarios and covers housing and investing.'}>
+          <div className={`field-control flex items-center px-2.5 text-sm font-medium tabular-nums [overflow-wrap:anywhere] ${current && result && result.schedule.budget[1] < 0 ? 'text-danger' : ''}`}>
+            {current && result ? formatWholeMoney(result.schedule.budget[1]) + '/mo' : '—'}
+          </div>
+        </Field> : profile('maxHousingBudget', 'Monthly Budget', 'PLN/mo', 'Fixed amount for housing and investing, capped at net income. Use Advanced planning to schedule changes.')}
+      </div>
+      {user.plan ? user.plan.events.length > 0 && <p className="text-xs text-muted">
+        {user.plan.events.length} scheduled {user.plan.events.length === 1 ? 'change' : 'changes'}
+      </p> : <div className="flex items-center justify-between gap-2 text-xs text-muted">
+        <span>{automatic ? 'Automatic budget' : result?.incomeLimited ? 'Applied budget' : 'Fixed amount'} <strong className="font-semibold tabular-nums text-ink">
+          {current && result?.incomeLimited && !automatic ? formatMoney(result.budgetBase) : ''}
+        </strong></span>
         {automatic ? <button id="common-maxHousingBudget" disabled={!current || !result}
           title="Keep the applied budget fixed." className={`${action} shrink-0`}
           onClick={() => current && result && onChange({ ...input, user: { ...user, maxHousingBudget: result.budgetBase } })}>Lock budget</button>
           : <button className={`${action} shrink-0`} title="Base the budget on the active offers"
             onClick={() => onChange({ ...input, user: { ...user, maxHousingBudget: undefined } })}>Auto</button>}
-      </div>
-      <p className="text-xs leading-4 text-muted">{automatic ? 'Auto adjusts to your offers. Lock to enter a fixed budget.' : 'The budget covers housing and investing. Auto adjusts it to your offers.'}</p>
-      {result?.incomeLimited && <p role="status" aria-hidden={!current} className={`text-xs text-caution ${current ? '' : 'invisible'}`}>
-        Limited by Monthly Income (before cap: {formatMoney(result.requestedBudget)}). Any gap must come from the portfolio.
+      </div>}
+      {current && result?.incomeLimited && !user.plan && <p role="status" className="text-xs text-muted">
+        Limited by Monthly Income (requested: {formatMoney(result.requestedBudget)}).
       </p>}
+      <button type="button" id={user.plan ? 'common-maxHousingBudget' : undefined}
+        className="control control-secondary w-full" aria-haspopup="dialog"
+        disabled={!Number.isInteger(input.horizonYears) || input.horizonYears < 3 || input.horizonYears > 30 || (automatic && !current)}
+        onClick={() => setEditing(true)}>
+        <ChartLine size={15} aria-hidden="true" />Advanced planning
+      </button>
+      {user.plan && planIssue && <p role="alert" className="text-xs text-danger">{planIssue}</p>}
+      {editing && <AdvancedPlanning months={input.horizonYears * 12}
+        plan={user.plan ?? staticPlan(user.monthlyNetIncome, user.maxHousingBudget ?? result?.budgetBase ?? 0)}
+        onClose={() => setEditing(false)} onApply={plan => {
+          const fixed = plan.mode === 0 && !plan.events.length && !plan.stored.some(items => items.length);
+          onChange({ ...input, user: { ...user, monthlyNetIncome: plan.income,
+            maxHousingBudget: plan.amounts[0], plan: fixed ? undefined : plan } });
+          setEditing(false);
+        }} />}
     </section>
     {scenarios.some(s => s.kind !== 'rent') && <section className={section}>
       <h3 className={heading}>Properties</h3>

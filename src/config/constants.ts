@@ -34,10 +34,12 @@ export function displayNames(items: { id: string; name: string }[]): Record<stri
 }
 
 export const PERIOD_COLORS: Record<PeriodItem, string> = {
-  investmentGain: '#0d9488', contribution: '#0891b2', interestDeduction: '#65a30d', portfolioRounding: '#64748b',
-  homeAppreciation: '#22c55e', debtReduction: '#8b5cf6', sellingCostImpact: '#d97706', saleTaxImpact: '#e11d48',
-  depositChange: '#4f46e5', principalPaid: '#8b5cf6', extraPrincipal: '#6d28d9', interestPaid: '#dc2626',
+  investmentGain: 'var(--finance-investment-return)', contribution: 'var(--finance-investments)',
+  interestDeduction: '#65a30d', portfolioRounding: '#64748b',
+  homeAppreciation: '#22c55e', debtReduction: 'var(--finance-housing)', sellingCostImpact: '#d97706', saleTaxImpact: '#e11d48',
+  depositChange: 'var(--finance-deposit)', principalPaid: 'var(--finance-housing)', extraPrincipal: 'var(--finance-housing-extra)',
+  interestPaid: '#dc2626',
   pmiPaid: '#db2777', rentPaid: '#ef4444', propertyTax: '#f97316', insurance: '#f59e0b', hoa: '#c2410c',
   maintenanceCost: '#be123c', startNetWorth: '#64748b', endNetWorth: 'var(--app-ink)',
-  deltaNetWorth: 'var(--app-ink)', housingOutflow: 'var(--app-ink)',
+  deltaNetWorth: 'var(--app-ink)', housingOutflow: 'var(--finance-housing)',
 };

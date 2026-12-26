@@ -27,7 +27,7 @@ npm ci
 npm run dev
 ```
 
-The dev server stays at the site root, normally [http://localhost:5173/](http://localhost:5173/). Other checks:
+Use [http://localhost:5173/](http://localhost:5173/) for live development. Reuse the running Vite server for UI changes. If the port is occupied, the command stops instead of switching ports. Other checks:
 
 ```bash
 npm test

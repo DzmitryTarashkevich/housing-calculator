@@ -19,7 +19,40 @@ export interface InputIssue {
   scenarioId?: ScenarioId;
 }
 
+export interface PlanEvent {
+  field: 'income' | 'amount';
+  name?: string;
+  start: number;
+  until?: number;
+  step?: 1 | 12;
+  kind: 'rate' | 'delta' | 'offset';
+  direction: 'up' | 'down' | 'set';
+  unit: 'cash' | 'percent';
+  value: number; // Signed adjustment or absolute replacement. Share changes use percentage points.
+}
+
+export interface FinancialPlan {
+  mode: 0 | 1 | 2; // Fixed, share of net income, income minus living expenses
+  income: number;
+  amounts: [number, number, number];
+  events: PlanEvent[];
+  stored: PlanEvent[][]; // Inactive budget methods keep their own amount rules.
+  clock: 'years' | 'months';
+}
+
+export interface BudgetSchedule {
+  income: number[];
+  amount: number[];
+  budget: number[]; // Signed, includes uncovered living expenses
+  limit: number[];
+  short: number[];
+  outside: number[];
+  living: number[];
+  capped: boolean[];
+}
+
 export interface UserProfile {
+  plan?: FinancialPlan;
   monthlyNetIncome: number;
   initialSavings: number;
   maxHousingBudget?: number; // Absent means Auto; zero is a fixed allowance.
@@ -105,7 +138,7 @@ export interface SimulationInput {
 }
 
 /** Schema inside the browser envelope. The storage key itself stays stable across app versions. */
-export const INPUT_SCHEMA_VERSION = 2;
+export const INPUT_SCHEMA_VERSION = 3;
 
 export interface StoredInputEnvelope {
   version: number;
@@ -213,6 +246,7 @@ export interface FinalMetrics {
 }
 
 export interface SimulationResult {
+  schedule: BudgetSchedule;
   horizonMonths: number;
   historyLength: number;
   availability: Record<ScenarioId, ScenarioAvailability>;

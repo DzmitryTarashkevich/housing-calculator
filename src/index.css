@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./financial-colors.css";
 @source not "./config/poland.ts";
 
 @custom-variant dark (&:where(.dark, .dark *));
